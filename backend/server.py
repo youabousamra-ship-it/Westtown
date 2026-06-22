@@ -542,8 +542,7 @@ async def payday(date_from: str, date_to: str, user: dict = Depends(require_owne
 
 
 # ---------- Owner-only running driver balances (the Friday bill) ----------
-@api_router.get("/balances")
-async def balances(user: dict = Depends(require_owner)):
+async def _driver_balances():
     charges = await db.charges.find({}, {"_id": 0}).sort("date", -1).to_list(50000)
     drivers = {}
 
@@ -573,15 +572,91 @@ async def balances(user: dict = Depends(require_owner)):
             "amount": amt, "date": p.get("date"), "status": "open",
         })
 
-    rows = []
     for d in drivers.values():
         d["balance"] = round(d["charges"] - d["payments"], 2)
         d["charges"] = round(d["charges"], 2)
         d["payments"] = round(d["payments"], 2)
         d["ledger"].sort(key=lambda x: x.get("date") or "", reverse=True)
-        rows.append(d)
-    rows.sort(key=lambda x: x["balance"], reverse=True)
+    return drivers
+
+
+async def _driver_sales():
+    pipeline = [
+        {"$match": {"status": {"$ne": "canceled"}}},
+        {"$group": {
+            "_id": "$driver_name",
+            "total_sales": {"$sum": "$amount"},
+            "calls": {"$sum": 1},
+            "open_owed": {"$sum": {"$cond": [
+                {"$and": [
+                    {"$eq": ["$payment_method", "cash"]},
+                    {"$eq": ["$turned_in", False]},
+                    {"$eq": ["$status", "paid"]},
+                ]}, "$amount", 0]}},
+        }},
+    ]
+    out = {}
+    async for row in db.entries.aggregate(pipeline):
+        out[row["_id"] or "Unknown"] = {
+            "total_sales": round(row.get("total_sales", 0), 2),
+            "calls": row.get("calls", 0),
+            "open_owed": round(row.get("open_owed", 0), 2),
+        }
+    return out
+
+
+@api_router.get("/balances")
+async def balances(user: dict = Depends(require_owner)):
+    drivers = await _driver_balances()
+    rows = sorted(drivers.values(), key=lambda x: x["balance"], reverse=True)
     return {"rows": rows, "total_outstanding": round(sum(d["balance"] for d in rows), 2)}
+
+
+# ---------- Owner-only employee directory & profiles ----------
+@api_router.get("/employees")
+async def employees(user: dict = Depends(require_owner)):
+    users = await db.users.find({}).sort("name", 1).to_list(500)
+    balances_map = await _driver_balances()
+    sales_map = await _driver_sales()
+    out = []
+    for u in users:
+        name = u.get("name") or ""
+        bal = balances_map.get(name, {})
+        sales = sales_map.get(name, {})
+        out.append({
+            "id": str(u["_id"]),
+            "name": name,
+            "phone": u.get("phone", ""),
+            "role": u.get("role", "dispatcher"),
+            "status": u.get("status", "active"),
+            "balance": bal.get("balance", 0.0),
+            "total_sales": sales.get("total_sales", 0.0),
+            "calls": sales.get("calls", 0),
+            "open_owed": sales.get("open_owed", 0.0),
+        })
+    return out
+
+
+@api_router.get("/employees/profile")
+async def employee_profile(name: str, user: dict = Depends(require_owner)):
+    u = await db.users.find_one({"name": name})
+    balances_map = await _driver_balances()
+    sales_map = await _driver_sales()
+    bal = balances_map.get(name, {"charges": 0.0, "payments": 0.0, "balance": 0.0, "ledger": []})
+    sales = sales_map.get(name, {"total_sales": 0.0, "calls": 0, "open_owed": 0.0})
+    entries = await db.entries.find({"driver_name": name}, {"_id": 0}).sort("date", -1).to_list(200)
+    return {
+        "name": name,
+        "phone": (u or {}).get("phone", ""),
+        "role": (u or {}).get("role", ""),
+        "status": (u or {}).get("status", ""),
+        "balance": bal.get("balance", 0.0),
+        "charges": bal.get("charges", 0.0),
+        "payments": bal.get("payments", 0.0),
+        "ledger": bal.get("ledger", []),
+        "stats": sales,
+        "entries": entries,
+    }
 
 
 # ---------- Cash payouts from the drawer ----------

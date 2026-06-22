@@ -13,6 +13,7 @@ import PayoutDialog from "@/components/PayoutDialog";
 import PayoutsPanel from "@/components/PayoutsPanel";
 import PaydayDialog from "@/components/PaydayDialog";
 import BalancesDialog from "@/components/BalancesDialog";
+import DirectoryDialog from "@/components/DirectoryDialog";
 import StaffDialog from "@/components/StaffDialog";
 import ReminderModal from "@/components/ReminderModal";
 import { toast } from "sonner";
@@ -207,6 +208,7 @@ export default function Dashboard() {
             </span>
             {user?.role === "owner" && <PaydayDialog />}
             {user?.role === "owner" && <BalancesDialog driverSuggestions={driverSuggestions} />}
+            {user?.role === "owner" && <DirectoryDialog />}
             {user?.role === "owner" && <StaffDialog currentUserId={user.id} />}
             <button
               data-testid="logout-btn"

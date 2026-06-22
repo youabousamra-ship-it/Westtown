@@ -1,4 +1,7 @@
-# Flint Towing — Cash Sheet (PRD)
+# Westtown Towing — Cash Sheet (PRD)
+
+## Company
+Westtown Towing · 3830 Corunna Rd, Flint, MI 48532 · 810-237-1100
 
 ## Original Problem Statement
 A digital replacement for Flint Towing's paper cash sheet. Dispatchers log each driver cash call when the phone rings (driver name + cash amount + customer phone + source). Later they mark each call as Cash, Credit Card, Check, or Canceled. The core pain: dispatchers forget to mark calls, so credit-card/canceled calls get mistaken for cash, causing payday fights with drivers. The app must make marking fast and impossible to forget, track who owes what, and keep year-long history.
@@ -30,9 +33,24 @@ A digital replacement for Flint Towing's paper cash sheet. Dispatchers log each 
 - Full dashboard UI: Quick Add, shift tabs, date nav, entries table with one-tap marking + turn-in, summary panel, providers dialog, unmarked banner.
 - Tested: 15/15 backend, 12/12 frontend flows pass.
 
+## Iteration 2 (2026-06-22) — PIN auth + roles + card fee
+- Login is PIN-only (4 digits). Owners seeded: 9409 (Owner 1), 3110 (Owner 2), role "owner". Dispatchers self-register name+PIN.
+- Owner-only Staff management (add/edit/delete; last-owner demotion guard).
+- 4% credit card fee shown on card rows and summary (computed, not stored).
+- Optional Ticket/Call # field on each call.
+- Tested: 19/19 backend, all frontend flows pass.
+
+## Iteration 3 (2026-06-22) — services, editable amount, reminders
+- Editable amount inline on any row (for distance/priority/accident pricing).
+- Service selector with seeded starting prices (Towing 65, Winch-out 80, Tire Change 50, Jump Start 50, Air Delivery 50, Fuel-Gas 55, Fuel-Diesel 175, Roadside 50, Accident Tow 150); auto-fills amount, stays editable; managed via Services dialog.
+- 30-minute reminder modal to close out UNMARKED calls (auto every 30 min + "Review & mark now" button) with one-tap Cash/Card/Check/Cancel; optional browser notification.
+- Mobile/tablet friendly; a11y dialog descriptions.
+- Rebranded to Westtown Towing with address/phone on login.
+- Tested: 25/25 backend, 13/13 frontend flows pass.
+
 ## Backlog / Next
-- P1: End-of-shift "close shift" lock that blocks closing while UNMARKED calls remain.
-- P1: Per-driver payday report (date range) — total owed vs turned in.
-- P2: Role-gated admin reports / weekly & monthly rollups + CSV export.
-- P2: Password complexity on register; secure cookies in production.
-- P2: Search/filter by driver name.
+- P1: Driver login so drivers mark their own calls (deferred per owner).
+- P1: Per-driver payday report (date range) with CSV export.
+- P2: Role-gated owner reports / weekly & monthly rollups.
+- P2: Validate allowed status values on PATCH; surface service-price overwrite in UI.
+- P2: Standardize on one token mechanism; secure cookies in production.

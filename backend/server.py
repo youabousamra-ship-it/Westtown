@@ -33,6 +33,10 @@ DEFAULT_SERVICES = [
     ("Air Delivery", 50), ("Fuel - Gasoline (1 gal)", 55), ("Fuel - Diesel (5 gal)", 175),
     ("Roadside Assistance", 50), ("Accident Tow (priority)", 150),
 ]
+DEFAULT_EQUIPMENT = [
+    "Jump Box", "Lockout Kit", "Jack", "Four-Way", "Uniforms",
+    "Chains", "Straps", "Bridle",
+]
 
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
@@ -157,6 +161,27 @@ class ProviderCreate(BaseModel):
 class ServiceCreate(BaseModel):
     name: str
     price: float = 0.0
+
+
+class EquipmentCreate(BaseModel):
+    name: str
+    price: float = 0.0
+
+
+class ChargeCreate(BaseModel):
+    driver_name: str
+    charge_type: str  # equipment | damage
+    description: Optional[str] = ""
+    amount: float = 0.0
+    date: str
+
+
+class ChargeUpdate(BaseModel):
+    driver_name: Optional[str] = None
+    charge_type: Optional[str] = None
+    description: Optional[str] = None
+    amount: Optional[float] = None
+    status: Optional[str] = None  # open | settled
 
 
 def clean_entry(doc: dict) -> dict:
@@ -317,6 +342,176 @@ async def add_service(input: ServiceCreate, user: dict = Depends(get_current_use
 async def delete_service(service_id: str, user: dict = Depends(get_current_user)):
     await db.services.delete_one({"id": service_id})
     return {"ok": True}
+
+
+# ---------- Equipment routes (items dispatch can charge drivers for) ----------
+@api_router.get("/equipment")
+async def list_equipment(user: dict = Depends(get_current_user)):
+    items = await db.equipment.find({}, {"_id": 0}).sort("name", 1).to_list(500)
+    return items
+
+
+@api_router.post("/equipment")
+async def add_equipment(input: EquipmentCreate, user: dict = Depends(get_current_user)):
+    name = input.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Name required")
+    existing = await db.equipment.find_one({"name": name})
+    if existing:
+        await db.equipment.update_one({"name": name}, {"$set": {"price": float(input.price or 0)}})
+        return {"id": existing.get("id"), "name": name, "price": float(input.price or 0)}
+    doc = {"id": str(uuid.uuid4()), "name": name, "price": float(input.price or 0)}
+    await db.equipment.insert_one(dict(doc))
+    return doc
+
+
+@api_router.delete("/equipment/{equipment_id}")
+async def delete_equipment(equipment_id: str, user: dict = Depends(get_current_user)):
+    await db.equipment.delete_one({"id": equipment_id})
+    return {"ok": True}
+
+
+# ---------- Driver charges (equipment purchases + damages owed) ----------
+@api_router.get("/charges")
+async def list_charges(status: Optional[str] = None, driver: Optional[str] = None,
+                       date_from: Optional[str] = None, date_to: Optional[str] = None,
+                       user: dict = Depends(get_current_user)):
+    query = {}
+    if status:
+        query["status"] = status
+    if driver:
+        query["driver_name"] = driver
+    if date_from or date_to:
+        query["date"] = {}
+        if date_from:
+            query["date"]["$gte"] = date_from
+        if date_to:
+            query["date"]["$lte"] = date_to
+    items = await db.charges.find(query, {"_id": 0}).sort("date", -1).to_list(3000)
+    return items
+
+
+@api_router.post("/charges")
+async def create_charge(input: ChargeCreate, user: dict = Depends(get_current_user)):
+    if input.charge_type not in ("equipment", "damage"):
+        raise HTTPException(status_code=400, detail="charge_type must be 'equipment' or 'damage'")
+    if not input.driver_name.strip():
+        raise HTTPException(status_code=400, detail="Driver name required")
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {
+        "id": str(uuid.uuid4()),
+        "driver_name": input.driver_name.strip(),
+        "charge_type": input.charge_type,
+        "description": (input.description or "").strip(),
+        "amount": float(input.amount or 0),
+        "date": input.date,
+        "status": "open",
+        "created_by": user.get("name"),
+        "created_at": now,
+        "settled_at": None,
+    }
+    await db.charges.insert_one(dict(doc))
+    return doc
+
+
+@api_router.patch("/charges/{charge_id}")
+async def update_charge(charge_id: str, input: ChargeUpdate, user: dict = Depends(get_current_user)):
+    charge = await db.charges.find_one({"id": charge_id})
+    if not charge:
+        raise HTTPException(status_code=404, detail="Charge not found")
+    updates = {k: v for k, v in input.model_dump().items() if v is not None}
+    if "driver_name" in updates:
+        updates["driver_name"] = updates["driver_name"].strip()
+    if updates.get("status") == "settled":
+        updates["settled_at"] = datetime.now(timezone.utc).isoformat()
+    if updates.get("status") == "open":
+        updates["settled_at"] = None
+    await db.charges.update_one({"id": charge_id}, {"$set": updates})
+    return await db.charges.find_one({"id": charge_id}, {"_id": 0})
+
+
+@api_router.delete("/charges/{charge_id}")
+async def delete_charge(charge_id: str, user: dict = Depends(get_current_user)):
+    await db.charges.delete_one({"id": charge_id})
+    return {"ok": True}
+
+
+@api_router.post("/charges/settle")
+async def settle_charges(driver: str, date_from: Optional[str] = None, date_to: Optional[str] = None,
+                         user: dict = Depends(get_current_user)):
+    query = {"driver_name": driver, "status": "open"}
+    if date_from or date_to:
+        query["date"] = {}
+        if date_from:
+            query["date"]["$gte"] = date_from
+        if date_to:
+            query["date"]["$lte"] = date_to
+    res = await db.charges.update_many(
+        query, {"$set": {"status": "settled", "settled_at": datetime.now(timezone.utc).isoformat()}})
+    return {"settled": res.modified_count}
+
+
+# ---------- Payday report ----------
+@api_router.get("/payday")
+async def payday(date_from: str, date_to: str, user: dict = Depends(get_current_user)):
+    ent_q = {"date": {"$gte": date_from, "$lte": date_to}}
+    entries = await db.entries.find(ent_q, {"_id": 0}).to_list(10000)
+    chg_q = {"date": {"$gte": date_from, "$lte": date_to}, "status": "open"}
+    charges = await db.charges.find(chg_q, {"_id": 0}).to_list(10000)
+
+    drivers = {}
+
+    def row(name):
+        return drivers.setdefault(name, {
+            "driver_name": name, "total_sales": 0.0, "cash_collected": 0.0,
+            "card_total": 0.0, "check_total": 0.0, "owed": 0.0, "turned_in": 0.0,
+            "battery_sales": 0.0, "equipment": 0.0, "damages": 0.0, "net_owed": 0.0,
+        })
+
+    for e in entries:
+        if e.get("status") == "canceled":
+            continue
+        d = row(e.get("driver_name") or "Unknown")
+        amt = float(e.get("amount") or 0)
+        d["total_sales"] += amt
+        if e.get("entry_type") == "battery":
+            d["battery_sales"] += amt
+        pm = e.get("payment_method")
+        if pm == "cash":
+            d["cash_collected"] += amt
+            if e.get("turned_in"):
+                d["turned_in"] += amt
+            else:
+                d["owed"] += amt
+        elif pm == "card":
+            d["card_total"] += amt
+        elif pm == "check":
+            d["check_total"] += amt
+
+    for c in charges:
+        d = row(c.get("driver_name") or "Unknown")
+        amt = float(c.get("amount") or 0)
+        if c.get("charge_type") == "equipment":
+            d["equipment"] += amt
+        else:
+            d["damages"] += amt
+
+    for d in drivers.values():
+        d["net_owed"] = round(d["owed"] + d["equipment"] + d["damages"], 2)
+        for k in ("total_sales", "cash_collected", "card_total", "check_total",
+                  "owed", "turned_in", "battery_sales", "equipment", "damages"):
+            d[k] = round(d[k], 2)
+
+    rows = sorted(drivers.values(), key=lambda x: x["net_owed"], reverse=True)
+    totals = {
+        "owed": round(sum(d["owed"] for d in rows), 2),
+        "turned_in": round(sum(d["turned_in"] for d in rows), 2),
+        "equipment": round(sum(d["equipment"] for d in rows), 2),
+        "damages": round(sum(d["damages"] for d in rows), 2),
+        "net_owed": round(sum(d["net_owed"] for d in rows), 2),
+        "total_sales": round(sum(d["total_sales"] for d in rows), 2),
+    }
+    return {"from": date_from, "to": date_to, "rows": rows, "totals": totals}
 
 
 # ---------- Entry routes ----------
@@ -486,6 +681,10 @@ async def startup():
     if await db.services.count_documents({}) == 0:
         await db.services.insert_many(
             [{"id": str(uuid.uuid4()), "name": n, "price": float(p)} for n, p in DEFAULT_SERVICES])
+
+    if await db.equipment.count_documents({}) == 0:
+        await db.equipment.insert_many(
+            [{"id": str(uuid.uuid4()), "name": n, "price": 0.0} for n in DEFAULT_EQUIPMENT])
 
 
 @app.on_event("shutdown")

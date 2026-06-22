@@ -7,6 +7,9 @@ import EntriesTable from "@/components/EntriesTable";
 import SummaryPanel from "@/components/SummaryPanel";
 import ProvidersDialog from "@/components/ProvidersDialog";
 import ServicesDialog from "@/components/ServicesDialog";
+import EquipmentDialog from "@/components/EquipmentDialog";
+import ChargeDialog from "@/components/ChargeDialog";
+import PaydayDialog from "@/components/PaydayDialog";
 import StaffDialog from "@/components/StaffDialog";
 import ReminderModal from "@/components/ReminderModal";
 import { toast } from "sonner";
@@ -30,6 +33,7 @@ export default function Dashboard() {
   const [summary, setSummary] = useState(null);
   const [providers, setProviders] = useState([]);
   const [services, setServices] = useState([]);
+  const [equipment, setEquipment] = useState([]);
   const [reminderOpen, setReminderOpen] = useState(false);
 
   const load = useCallback(async () => {
@@ -53,12 +57,17 @@ export default function Dashboard() {
   useEffect(() => {
     api.get("/providers").then((r) => setProviders(r.data)).catch(() => {});
     api.get("/services").then((r) => setServices(r.data)).catch(() => {});
+    api.get("/equipment").then((r) => setEquipment(r.data)).catch(() => {});
     if ("Notification" in window && Notification.permission === "default") {
       Notification.requestPermission().catch(() => {});
     }
   }, []);
 
   const openEntries = useMemo(() => entries.filter((e) => e.status === "open"), [entries]);
+  const driverSuggestions = useMemo(
+    () => [...new Set(entries.map((e) => e.driver_name).filter(Boolean))].sort(),
+    [entries]
+  );
   const openRef = useRef(openEntries);
   openRef.current = openEntries;
 
@@ -133,6 +142,19 @@ export default function Dashboard() {
     setServices((s) => s.filter((x) => x.id !== id));
   };
 
+  const addEquipment = async (name, price) => {
+    const r = await api.post("/equipment", { name, price });
+    setEquipment((s) => {
+      const others = s.filter((x) => x.name !== r.data.name);
+      return [...others, r.data].sort((a, b) => a.name.localeCompare(b.name));
+    });
+  };
+
+  const deleteEquipment = async (id) => {
+    await api.delete(`/equipment/${id}`);
+    setEquipment((s) => s.filter((x) => x.id !== id));
+  };
+
   const shiftDate = (days) => {
     const [y, m, d] = date.split("-").map(Number);
     const dt = new Date(y, m - 1, d + days);
@@ -168,6 +190,7 @@ export default function Dashboard() {
             <span className="hidden sm:block text-sm text-zinc-300">
               {user?.name} <span className="text-zinc-500">· {user?.role}</span>
             </span>
+            <PaydayDialog />
             {user?.role === "owner" && <StaffDialog currentUserId={user.id} />}
             <button
               data-testid="logout-btn"
@@ -256,6 +279,11 @@ export default function Dashboard() {
               onAdd={addService}
               onDelete={deleteService}
             />
+            <EquipmentDialog
+              equipment={equipment}
+              onAdd={addEquipment}
+              onDelete={deleteEquipment}
+            />
           </div>
         </div>
       </div>
@@ -285,6 +313,7 @@ export default function Dashboard() {
       <main className="px-4 md:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
         <aside className="lg:col-span-3 flex flex-col gap-6">
           <QuickAdd providers={providers} services={services} onAdd={addEntry} />
+          <ChargeDialog equipment={equipment} driverSuggestions={driverSuggestions} />
           <div className="hidden lg:block">
             <SummaryPanel summary={summary} />
           </div>

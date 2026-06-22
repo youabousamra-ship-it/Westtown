@@ -1,0 +1,132 @@
+import { useEffect, useState } from "react";
+import { api, formatApiErrorDetail } from "@/lib/apiClient";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Users, Plus, Trash2, ShieldCheck, User } from "lucide-react";
+import { toast } from "sonner";
+
+export default function StaffDialog({ currentUserId }) {
+  const [open, setOpen] = useState(false);
+  const [staff, setStaff] = useState([]);
+  const [name, setName] = useState("");
+  const [pin, setPin] = useState("");
+  const [role, setRole] = useState("dispatcher");
+
+  const load = () => api.get("/staff").then((r) => setStaff(r.data)).catch(() => {});
+
+  useEffect(() => {
+    if (open) load();
+  }, [open]);
+
+  const add = async (e) => {
+    e.preventDefault();
+    if (!name.trim() || pin.length !== 4) return;
+    try {
+      await api.post("/staff", { name: name.trim(), pin, role });
+      toast.success(`${name.trim()} added`);
+      setName("");
+      setPin("");
+      setRole("dispatcher");
+      load();
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Failed");
+    }
+  };
+
+  const remove = async (id) => {
+    try {
+      await api.delete(`/staff/${id}`);
+      load();
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Failed");
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <button
+          data-testid="open-staff-btn"
+          className="inline-flex items-center gap-1.5 border border-zinc-700 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-white hover:bg-zinc-800 transition-colors"
+        >
+          <Users className="h-3.5 w-3.5" /> Staff
+        </button>
+      </DialogTrigger>
+      <DialogContent className="rounded-none sm:rounded-none border-zinc-300">
+        <DialogHeader>
+          <DialogTitle className="font-display">Manage Staff & PINs</DialogTitle>
+        </DialogHeader>
+
+        <form onSubmit={add} className="grid grid-cols-12 gap-2">
+          <input
+            data-testid="staff-name-input"
+            className="col-span-5 bg-white border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
+            placeholder="Name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <input
+            data-testid="staff-pin-input"
+            className="col-span-3 bg-white border border-zinc-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-zinc-900"
+            placeholder="PIN"
+            inputMode="numeric"
+            maxLength={4}
+            value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+          />
+          <select
+            data-testid="staff-role-select"
+            className="col-span-2 bg-white border border-zinc-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+          >
+            <option value="dispatcher">Disp.</option>
+            <option value="owner">Owner</option>
+          </select>
+          <button
+            data-testid="add-staff-btn"
+            type="submit"
+            className="col-span-2 bg-zinc-900 text-white flex items-center justify-center hover:bg-zinc-800 transition-colors"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+        </form>
+
+        <div className="max-h-72 overflow-y-auto border border-zinc-200 divide-y divide-zinc-100">
+          {staff.map((s) => (
+            <div key={s.id} className="flex items-center justify-between px-3 py-2 hover:bg-zinc-50">
+              <div className="flex items-center gap-2">
+                {s.role === "owner" ? (
+                  <ShieldCheck className="h-4 w-4 text-amber-500" />
+                ) : (
+                  <User className="h-4 w-4 text-zinc-400" />
+                )}
+                <span className="text-sm text-zinc-800">{s.name}</span>
+                <span className="text-[10px] font-bold uppercase tracking-wide text-zinc-400">
+                  {s.role}
+                </span>
+              </div>
+              {s.id !== currentUserId && (
+                <button
+                  data-testid={`delete-staff-${s.id}`}
+                  onClick={() => remove(s.id)}
+                  className="text-zinc-300 hover:text-red-500 transition-colors"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        <p className="text-xs text-zinc-400">
+          PINs are the last 4 digits of each person's cell phone. They're stored encrypted.
+        </p>
+      </DialogContent>
+    </Dialog>
+  );
+}

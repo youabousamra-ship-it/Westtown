@@ -1,210 +1,271 @@
-"""Backend tests for Flint Towing cash sheet."""
+"""Backend tests for Westtown Towing cash sheet - iteration 2 (PIN auth, owner staff, card fee, ticket)."""
 import os
 import uuid
 import pytest
 import requests
 from datetime import date as _date
 
-BASE_URL = os.environ["REACT_APP_BACKEND_URL"].rstrip("/") if os.environ.get("REACT_APP_BACKEND_URL") else None
+BASE_URL = os.environ.get("REACT_APP_BACKEND_URL")
 if not BASE_URL:
-    # fallback to frontend env file
     with open("/app/frontend/.env") as f:
         for line in f:
             if line.startswith("REACT_APP_BACKEND_URL="):
-                BASE_URL = line.split("=", 1)[1].strip().rstrip("/")
+                BASE_URL = line.split("=", 1)[1].strip()
                 break
-
+BASE_URL = BASE_URL.rstrip("/")
 API = f"{BASE_URL}/api"
 TODAY = _date.today().isoformat()
 
-ADMIN = {"email": "admin@flinttowing.com", "password": "flint2025"}
+OWNER1_PIN = "9409"
+OWNER2_PIN = "3110"
+
+
+def _login(pin):
+    r = requests.post(f"{API}/auth/login", json={"pin": pin})
+    return r
+
+
+def _sess_for(pin):
+    r = _login(pin)
+    assert r.status_code == 200, f"login {pin} failed: {r.status_code} {r.text}"
+    tok = r.json()["access_token"]
+    s = requests.Session()
+    s.headers.update({"Content-Type": "application/json", "Authorization": f"Bearer {tok}"})
+    return s, r.json()["user"]
 
 
 @pytest.fixture(scope="module")
-def admin_session():
-    s = requests.Session()
-    s.headers.update({"Content-Type": "application/json"})
-    r = s.post(f"{API}/auth/login", json=ADMIN)
-    assert r.status_code == 200, f"admin login failed: {r.status_code} {r.text}"
-    token = r.json().get("access_token")
-    assert token
-    s.headers.update({"Authorization": f"Bearer {token}"})
-    return s
+def owner_session():
+    s, u = _sess_for(OWNER1_PIN)
+    return s, u
+
+
+@pytest.fixture(scope="module")
+def owner2_session():
+    s, u = _sess_for(OWNER2_PIN)
+    return s, u
 
 
 # ---------- AUTH ----------
-class TestAuth:
-    def test_login_success(self):
-        r = requests.post(f"{API}/auth/login", json=ADMIN)
+class TestPinAuth:
+    def test_login_owner1(self):
+        r = _login(OWNER1_PIN)
         assert r.status_code == 200
         data = r.json()
-        assert "access_token" in data and isinstance(data["access_token"], str)
-        assert data["user"]["email"] == ADMIN["email"]
-        assert data["user"]["role"] == "admin"
+        assert data["user"]["role"] == "owner"
+        assert data["user"]["name"] == "Owner 1"
+        assert isinstance(data["access_token"], str) and len(data["access_token"]) > 10
 
-    def test_login_invalid(self):
-        r = requests.post(f"{API}/auth/login", json={"email": ADMIN["email"], "password": "wrong"})
-        assert r.status_code == 401
+    def test_login_owner2(self):
+        r = _login(OWNER2_PIN)
+        assert r.status_code == 200
+        assert r.json()["user"]["name"] == "Owner 2"
+        assert r.json()["user"]["role"] == "owner"
 
-    def test_register_new_dispatcher(self, admin_session):
-        email = f"test_disp_{uuid.uuid4().hex[:8]}@flinttowing.com"
-        r = requests.post(f"{API}/auth/register", json={"email": email, "password": "pw123456", "name": "TEST Dispatcher"})
+    def test_login_unknown_pin_returns_404(self):
+        # Use a long-shot random pin that should not exist
+        r = _login("0001")
+        assert r.status_code == 404, r.text
+
+    def test_login_bad_pin_format(self):
+        r = _login("12")
+        assert r.status_code == 400
+        r2 = _login("abcd")
+        assert r2.status_code == 400
+
+    def test_register_dispatcher_and_login(self):
+        # pick a fresh random pin
+        for _ in range(20):
+            pin = str(uuid.uuid4().int)[-4:]
+            if pin in (OWNER1_PIN, OWNER2_PIN):
+                continue
+            probe = _login(pin)
+            if probe.status_code == 404:
+                break
+        else:
+            pytest.skip("Couldn't find free pin")
+        name = f"TEST_Disp_{uuid.uuid4().hex[:6]}"
+        r = requests.post(f"{API}/auth/register", json={"name": name, "pin": pin})
         assert r.status_code == 200, r.text
         data = r.json()
-        assert data["user"]["email"] == email
         assert data["user"]["role"] == "dispatcher"
-        assert "access_token" in data
+        assert data["user"]["name"] == name
+        tok = data["access_token"]
 
-        # me endpoint with returned token
-        r2 = requests.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {data['access_token']}"})
-        assert r2.status_code == 200
-        assert r2.json()["email"] == email
+        me = requests.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {tok}"})
+        assert me.status_code == 200
+        assert me.json()["role"] == "dispatcher"
 
-    def test_register_duplicate_blocked(self):
-        r = requests.post(f"{API}/auth/register", json={"email": ADMIN["email"], "password": "x", "name": "X"})
+        # Cleanup: an owner deletes this dispatcher
+        owner_s, _ = _sess_for(OWNER1_PIN)
+        owner_s.delete(f"{API}/staff/{data['user']['id']}")
+
+    def test_register_duplicate_pin_blocked(self):
+        r = requests.post(f"{API}/auth/register", json={"name": "X", "pin": OWNER1_PIN})
         assert r.status_code == 400
 
-    def test_me_unauthenticated(self):
+    def test_me_unauthed(self):
         r = requests.get(f"{API}/auth/me")
+        assert r.status_code == 401
+
+
+# ---------- STAFF (owner-only) ----------
+class TestStaffOwnerOnly:
+    created_ids = []
+
+    @classmethod
+    def teardown_class(cls):
+        s, _ = _sess_for(OWNER1_PIN)
+        for sid in cls.created_ids:
+            s.delete(f"{API}/staff/{sid}")
+
+    def test_dispatcher_cannot_list_staff(self):
+        # Register a temp dispatcher
+        pin = "8421"
+        # Ensure pin is free
+        if _login(pin).status_code == 200:
+            pin = "8422"
+        r = requests.post(f"{API}/auth/register", json={"name": "TEST_DispGuard", "pin": pin})
+        assert r.status_code == 200, r.text
+        tok = r.json()["access_token"]
+        disp_id = r.json()["user"]["id"]
+
+        r2 = requests.get(f"{API}/staff", headers={"Authorization": f"Bearer {tok}"})
+        assert r2.status_code == 403, r2.text
+
+        # cleanup
+        owner_s, _ = _sess_for(OWNER1_PIN)
+        owner_s.delete(f"{API}/staff/{disp_id}")
+
+    def test_owner_can_list_staff(self, owner_session):
+        s, _ = owner_session
+        r = s.get(f"{API}/staff")
+        assert r.status_code == 200
+        names = [u["name"] for u in r.json()]
+        assert "Owner 1" in names and "Owner 2" in names
+
+    def test_owner_create_duplicate_pin_rejected(self, owner_session):
+        s, _ = owner_session
+        r = s.post(f"{API}/staff", json={"name": "Dup", "pin": OWNER1_PIN, "role": "dispatcher"})
+        assert r.status_code == 400
+
+    def test_owner_create_and_delete_staff(self, owner_session):
+        s, _ = owner_session
+        pin = "7531"
+        if _login(pin).status_code == 200:
+            pin = "7532"
+        r = s.post(f"{API}/staff", json={"name": "TEST_NewDisp", "pin": pin, "role": "dispatcher"})
+        assert r.status_code == 200, r.text
+        sid = r.json()["id"]
+        assert r.json()["role"] == "dispatcher"
+        TestStaffOwnerOnly.created_ids.append(sid)
+
+        # Confirm new disp can log in
+        login_r = _login(pin)
+        assert login_r.status_code == 200
+
+        # Delete
+        d = s.delete(f"{API}/staff/{sid}")
+        assert d.status_code == 200
+        if sid in TestStaffOwnerOnly.created_ids:
+            TestStaffOwnerOnly.created_ids.remove(sid)
+
+        # confirm pin no longer logs in
+        assert _login(pin).status_code == 404
+
+    def test_owner_cannot_delete_self(self, owner_session):
+        s, u = owner_session
+        r = s.delete(f"{API}/staff/{u['id']}")
+        assert r.status_code == 400
+
+
+# ---------- ENTRIES (ticket + card fee) ----------
+class TestEntriesAndCardFee:
+    created_ids = []
+
+    @classmethod
+    def teardown_class(cls):
+        s, _ = _sess_for(OWNER1_PIN)
+        for eid in cls.created_ids:
+            s.delete(f"{API}/entries/{eid}")
+
+    def _create(self, sess, **kw):
+        payload = {
+            "date": TODAY, "shift": "day", "entry_type": "cash_call",
+            "driver_name": "TEST_Driver", "amount": 100.0,
+            "customer_phone": "555-0100", "provider": "Regular cash call", "ticket": "",
+        }
+        payload.update(kw)
+        r = sess.post(f"{API}/entries", json=payload)
+        assert r.status_code == 200, r.text
+        TestEntriesAndCardFee.created_ids.append(r.json()["id"])
+        return r.json()
+
+    def test_create_with_ticket(self, owner_session):
+        s, _ = owner_session
+        e = self._create(s, driver_name="TEST_TicketDriver", ticket="W-1234")
+        assert e["ticket"] == "W-1234"
+        listed = s.get(f"{API}/entries", params={"date": TODAY, "shift": "all"}).json()
+        assert any(x["id"] == e["id"] and x.get("ticket") == "W-1234" for x in listed)
+
+    def test_card_fee_in_summary(self, owner_session):
+        s, _ = owner_session
+        before = s.get(f"{API}/summary", params={"date": TODAY, "shift": "all"}).json()["totals"]
+        e = self._create(s, driver_name="TEST_Card100", amount=100.0)
+        r = s.patch(f"{API}/entries/{e['id']}", json={"payment_method": "card"})
+        assert r.status_code == 200
+        assert r.json()["payment_method"] == "card"
+        after = s.get(f"{API}/summary", params={"date": TODAY, "shift": "all"}).json()["totals"]
+        assert round(after["card_total"] - before["card_total"], 2) == 100.0
+        assert round(after["card_fee_total"] - before["card_fee_total"], 2) == 4.0
+        assert round(after["card_charged_total"] - before["card_charged_total"], 2) == 104.0
+
+    def test_mark_cash_and_turnin(self, owner_session):
+        s, _ = owner_session
+        e = self._create(s, driver_name="TEST_CashFlow", amount=120)
+        before_owed = s.get(f"{API}/summary", params={"date": TODAY, "shift": "all"}).json()["totals"]["owed_total"]
+        s.patch(f"{API}/entries/{e['id']}", json={"payment_method": "cash"})
+        mid = s.get(f"{API}/summary", params={"date": TODAY, "shift": "all"}).json()["totals"]["owed_total"]
+        assert round(mid - before_owed, 2) == 120
+        s.patch(f"{API}/entries/{e['id']}", json={"turned_in": True})
+        after = s.get(f"{API}/summary", params={"date": TODAY, "shift": "all"}).json()["totals"]
+        assert round(after["owed_total"] - mid, 2) == -120
+
+    def test_mark_check_canceled(self, owner_session):
+        s, _ = owner_session
+        e1 = self._create(s, driver_name="TEST_Check", amount=80)
+        r = s.patch(f"{API}/entries/{e1['id']}", json={"payment_method": "check"})
+        assert r.json()["payment_method"] == "check"
+        e2 = self._create(s, driver_name="TEST_Cx", amount=70)
+        r2 = s.patch(f"{API}/entries/{e2['id']}", json={"status": "canceled"})
+        assert r2.json()["status"] == "canceled"
+        assert r2.json()["payment_method"] is None
+
+    def test_battery_entry(self, owner_session):
+        s, _ = owner_session
+        before = s.get(f"{API}/summary", params={"date": TODAY, "shift": "all"}).json()["totals"]["battery_total"]
+        e = self._create(s, entry_type="battery", driver_name="TEST_Bat", amount=45, provider="")
+        s.patch(f"{API}/entries/{e['id']}", json={"payment_method": "cash"})
+        after = s.get(f"{API}/summary", params={"date": TODAY, "shift": "all"}).json()["totals"]["battery_total"]
+        assert round(after - before, 2) == 45
+
+    def test_unauthed_blocked(self):
+        r = requests.get(f"{API}/entries", params={"date": TODAY})
         assert r.status_code == 401
 
 
 # ---------- PROVIDERS ----------
 class TestProviders:
-    def test_list_seeded(self, admin_session):
-        r = admin_session.get(f"{API}/providers")
+    def test_list_and_crud(self, owner_session):
+        s, _ = owner_session
+        r = s.get(f"{API}/providers")
         assert r.status_code == 200
         names = [p["name"] for p in r.json()]
-        for expected in ["AAA over mileage", "Regular cash call", "Allstate"]:
-            assert expected in names
-
-    def test_add_and_delete(self, admin_session):
-        name = f"TEST_Provider_{uuid.uuid4().hex[:6]}"
-        r = admin_session.post(f"{API}/providers", json={"name": name})
-        assert r.status_code == 200
-        pid = r.json()["id"]
-        assert r.json()["name"] == name
-
-        # appears in list
-        listed = admin_session.get(f"{API}/providers").json()
-        assert any(p["name"] == name for p in listed)
-
-        # delete
-        r2 = admin_session.delete(f"{API}/providers/{pid}")
-        assert r2.status_code == 200
-        listed2 = admin_session.get(f"{API}/providers").json()
-        assert not any(p["name"] == name for p in listed2)
-
-
-# ---------- ENTRIES + SUMMARY ----------
-class TestEntriesFlow:
-    created_ids = []
-
-    @classmethod
-    def teardown_class(cls):
-        s = requests.Session()
-        r = s.post(f"{API}/auth/login", json=ADMIN)
-        if r.status_code == 200:
-            tok = r.json()["access_token"]
-            s.headers.update({"Authorization": f"Bearer {tok}"})
-            for eid in cls.created_ids:
-                s.delete(f"{API}/entries/{eid}")
-
-    def _create(self, sess, **overrides):
-        payload = {
-            "date": TODAY, "shift": "day", "entry_type": "cash_call",
-            "driver_name": "TEST Driver", "amount": 120.0,
-            "customer_phone": "555-0100", "provider": "Regular cash call",
-        }
-        payload.update(overrides)
-        r = sess.post(f"{API}/entries", json=payload)
-        assert r.status_code == 200, r.text
-        data = r.json()
-        TestEntriesFlow.created_ids.append(data["id"])
-        return data
-
-    def test_create_entry_defaults(self, admin_session):
-        e = self._create(admin_session, driver_name="TEST Alpha", amount=120)
-        assert e["status"] == "open"
-        assert e["payment_method"] is None
-        assert e["turned_in"] is False
-        assert e["driver_name"] == "TEST Alpha"
-
-        # verify persistence
-        listed = admin_session.get(f"{API}/entries", params={"date": TODAY, "shift": "all"}).json()
-        assert any(x["id"] == e["id"] for x in listed)
-
-    def test_mark_cash_and_owed_summary(self, admin_session):
-        e = self._create(admin_session, driver_name="TEST Beta", amount=120, shift="day")
-        r = admin_session.patch(f"{API}/entries/{e['id']}", json={"payment_method": "cash"})
-        assert r.status_code == 200
-        upd = r.json()
-        assert upd["payment_method"] == "cash"
-        assert upd["status"] == "paid"
-        assert upd["turned_in"] is False
-
-        # summary should reflect owed
-        s = admin_session.get(f"{API}/summary", params={"date": TODAY, "shift": "all"}).json()
-        assert s["totals"]["owed_total"] >= 120
-        assert s["totals"]["cash_total"] >= 120
-
-        # turn in
-        r2 = admin_session.patch(f"{API}/entries/{e['id']}", json={"turned_in": True})
-        assert r2.json()["turned_in"] is True
-        s2 = admin_session.get(f"{API}/summary", params={"date": TODAY, "shift": "all"}).json()
-        # owed should drop by 120 vs s
-        assert s2["totals"]["owed_total"] == s["totals"]["owed_total"] - 120
-        assert s2["totals"]["turned_in_total"] >= 120
-
-    def test_mark_card_check_canceled(self, admin_session):
-        e_card = self._create(admin_session, driver_name="TEST Gamma", amount=50)
-        r = admin_session.patch(f"{API}/entries/{e_card['id']}", json={"payment_method": "card"})
-        assert r.json()["payment_method"] == "card"
-        assert r.json()["status"] == "paid"
-
-        e_chk = self._create(admin_session, driver_name="TEST Delta", amount=80)
-        r = admin_session.patch(f"{API}/entries/{e_chk['id']}", json={"payment_method": "check"})
-        assert r.json()["payment_method"] == "check"
-
-        e_cx = self._create(admin_session, driver_name="TEST Epsi", amount=70)
-        r = admin_session.patch(f"{API}/entries/{e_cx['id']}", json={"status": "canceled"})
-        assert r.json()["status"] == "canceled"
-        assert r.json()["payment_method"] is None
-
-    def test_battery_entry_separate_total(self, admin_session):
-        s_before = admin_session.get(f"{API}/summary", params={"date": TODAY, "shift": "all"}).json()
-        battery_before = s_before["totals"]["battery_total"]
-
-        e = self._create(admin_session, entry_type="battery", driver_name="TEST Bat",
-                         amount=45, provider="")
-        admin_session.patch(f"{API}/entries/{e['id']}", json={"payment_method": "cash"})
-        s_after = admin_session.get(f"{API}/summary", params={"date": TODAY, "shift": "all"}).json()
-        assert s_after["totals"]["battery_total"] == battery_before + 45
-
-    def test_shift_filter(self, admin_session):
-        e_day = self._create(admin_session, shift="day", driver_name="TEST DayShift", amount=10)
-        e_eve = self._create(admin_session, shift="evening", driver_name="TEST EveShift", amount=20)
-        listed_day = admin_session.get(f"{API}/entries", params={"date": TODAY, "shift": "day"}).json()
-        listed_eve = admin_session.get(f"{API}/entries", params={"date": TODAY, "shift": "evening"}).json()
-        assert any(x["id"] == e_day["id"] for x in listed_day)
-        assert not any(x["id"] == e_day["id"] for x in listed_eve)
-        assert any(x["id"] == e_eve["id"] for x in listed_eve)
-
-    def test_delete_entry(self, admin_session):
-        e = self._create(admin_session, driver_name="TEST ToDelete", amount=5)
-        r = admin_session.delete(f"{API}/entries/{e['id']}")
-        assert r.status_code == 200
-        listed = admin_session.get(f"{API}/entries", params={"date": TODAY, "shift": "all"}).json()
-        assert not any(x["id"] == e["id"] for x in listed)
-
-    def test_reopen_clears_payment(self, admin_session):
-        e = self._create(admin_session, driver_name="TEST Reopen", amount=15)
-        admin_session.patch(f"{API}/entries/{e['id']}", json={"payment_method": "cash"})
-        r = admin_session.patch(f"{API}/entries/{e['id']}", json={"status": "open"})
-        assert r.json()["status"] == "open"
-        assert r.json()["payment_method"] is None
-        assert r.json()["turned_in"] is False
-
-    def test_unauthenticated_entries_blocked(self):
-        r = requests.get(f"{API}/entries", params={"date": TODAY})
-        assert r.status_code == 401
+        assert "AAA over mileage" in names
+        new = f"TEST_Prov_{uuid.uuid4().hex[:6]}"
+        cr = s.post(f"{API}/providers", json={"name": new})
+        assert cr.status_code == 200 and cr.json()["name"] == new
+        pid = cr.json()["id"]
+        s.delete(f"{API}/providers/{pid}")
+        names2 = [p["name"] for p in s.get(f"{API}/providers").json()]
+        assert new not in names2

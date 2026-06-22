@@ -37,20 +37,32 @@ logger = logging.getLogger(__name__)
 
 
 # ---------- Auth helpers ----------
-def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+def hash_pin(pin: str) -> str:
+    return bcrypt.hashpw(pin.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
-def verify_password(plain: str, hashed: str) -> bool:
+def verify_pin(plain: str, hashed: str) -> bool:
     return bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
+
+
+def validate_pin(pin: str):
+    if not (pin.isdigit() and len(pin) == 4):
+        raise HTTPException(status_code=400, detail="PIN must be exactly 4 digits")
+
+
+async def find_user_by_pin(pin: str):
+    async for u in db.users.find({}):
+        if u.get("pin_hash") and verify_pin(pin, u["pin_hash"]):
+            return u
+    return None
 
 
 def get_jwt_secret() -> str:
     return os.environ["JWT_SECRET"]
 
 
-def create_access_token(user_id: str, email: str) -> str:
-    payload = {"sub": user_id, "email": email,
+def create_access_token(user_id: str) -> str:
+    payload = {"sub": user_id,
                "exp": datetime.now(timezone.utc) + timedelta(days=7), "type": "access"}
     return jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
 
@@ -72,7 +84,7 @@ async def get_current_user(request: Request) -> dict:
             raise HTTPException(status_code=401, detail="User not found")
         user["id"] = str(user["_id"])
         user.pop("_id", None)
-        user.pop("password_hash", None)
+        user.pop("pin_hash", None)
         return user
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Token expired")
@@ -87,14 +99,24 @@ def set_auth_cookie(response: Response, token: str):
 
 # ---------- Models ----------
 class RegisterInput(BaseModel):
-    email: EmailStr
-    password: str
     name: str
+    pin: str
 
 
 class LoginInput(BaseModel):
-    email: EmailStr
-    password: str
+    pin: str
+
+
+class StaffCreate(BaseModel):
+    name: str
+    pin: str
+    role: str = "dispatcher"
+
+
+class StaffUpdate(BaseModel):
+    name: Optional[str] = None
+    pin: Optional[str] = None
+    role: Optional[str] = None
 
 
 class EntryCreate(BaseModel):
@@ -105,6 +127,7 @@ class EntryCreate(BaseModel):
     amount: float = 0.0
     customer_phone: Optional[str] = ""
     provider: Optional[str] = ""
+    ticket: Optional[str] = ""
 
 
 class EntryUpdate(BaseModel):
@@ -112,6 +135,7 @@ class EntryUpdate(BaseModel):
     amount: Optional[float] = None
     customer_phone: Optional[str] = None
     provider: Optional[str] = None
+    ticket: Optional[str] = None
     entry_type: Optional[str] = None
     shift: Optional[str] = None
     payment_method: Optional[str] = None  # cash | card | check
@@ -131,29 +155,87 @@ def clean_entry(doc: dict) -> dict:
 # ---------- Auth routes ----------
 @api_router.post("/auth/register")
 async def register(input: RegisterInput, response: Response):
-    email = input.email.lower()
-    if await db.users.find_one({"email": email}):
-        raise HTTPException(status_code=400, detail="Email already registered")
-    doc = {"email": email, "password_hash": hash_password(input.password),
-           "name": input.name, "role": "dispatcher", "created_at": datetime.now(timezone.utc).isoformat()}
+    pin = input.pin.strip()
+    validate_pin(pin)
+    if not input.name.strip():
+        raise HTTPException(status_code=400, detail="Name is required")
+    if await find_user_by_pin(pin):
+        raise HTTPException(status_code=400, detail="That PIN is already in use. Try different 4 digits.")
+    doc = {"pin_hash": hash_pin(pin), "name": input.name.strip(), "role": "dispatcher",
+           "created_at": datetime.now(timezone.utc).isoformat()}
     result = await db.users.insert_one(doc)
     uid = str(result.inserted_id)
-    token = create_access_token(uid, email)
+    token = create_access_token(uid)
     set_auth_cookie(response, token)
-    return {"access_token": token, "user": {"id": uid, "email": email, "name": input.name, "role": "dispatcher"}}
+    return {"access_token": token, "user": {"id": uid, "name": input.name.strip(), "role": "dispatcher"}}
 
 
 @api_router.post("/auth/login")
 async def login(input: LoginInput, response: Response):
-    email = input.email.lower()
-    user = await db.users.find_one({"email": email})
-    if not user or not verify_password(input.password, user["password_hash"]):
-        raise HTTPException(status_code=401, detail="Invalid email or password")
+    pin = input.pin.strip()
+    validate_pin(pin)
+    user = await find_user_by_pin(pin)
+    if not user:
+        raise HTTPException(status_code=404, detail="PIN not recognized")
     uid = str(user["_id"])
-    token = create_access_token(uid, email)
+    token = create_access_token(uid)
     set_auth_cookie(response, token)
     return {"access_token": token,
-            "user": {"id": uid, "email": email, "name": user.get("name"), "role": user.get("role", "dispatcher")}}
+            "user": {"id": uid, "name": user.get("name"), "role": user.get("role", "dispatcher")}}
+
+
+async def require_owner(user: dict = Depends(get_current_user)) -> dict:
+    if user.get("role") != "owner":
+        raise HTTPException(status_code=403, detail="Owner access required")
+    return user
+
+
+@api_router.get("/staff")
+async def list_staff(user: dict = Depends(require_owner)):
+    users = await db.users.find({}).sort("name", 1).to_list(500)
+    return [{"id": str(u["_id"]), "name": u.get("name"), "role": u.get("role")} for u in users]
+
+
+@api_router.post("/staff")
+async def create_staff(input: StaffCreate, user: dict = Depends(require_owner)):
+    pin = input.pin.strip()
+    validate_pin(pin)
+    if not input.name.strip():
+        raise HTTPException(status_code=400, detail="Name is required")
+    if await find_user_by_pin(pin):
+        raise HTTPException(status_code=400, detail="That PIN is already in use.")
+    role = input.role if input.role in ("owner", "dispatcher") else "dispatcher"
+    doc = {"pin_hash": hash_pin(pin), "name": input.name.strip(), "role": role,
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    result = await db.users.insert_one(doc)
+    return {"id": str(result.inserted_id), "name": input.name.strip(), "role": role}
+
+
+@api_router.patch("/staff/{staff_id}")
+async def update_staff(staff_id: str, input: StaffUpdate, user: dict = Depends(require_owner)):
+    updates = {}
+    if input.name is not None and input.name.strip():
+        updates["name"] = input.name.strip()
+    if input.role in ("owner", "dispatcher"):
+        updates["role"] = input.role
+    if input.pin:
+        validate_pin(input.pin.strip())
+        existing = await find_user_by_pin(input.pin.strip())
+        if existing and str(existing["_id"]) != staff_id:
+            raise HTTPException(status_code=400, detail="That PIN is already in use.")
+        updates["pin_hash"] = hash_pin(input.pin.strip())
+    if updates:
+        await db.users.update_one({"_id": ObjectId(staff_id)}, {"$set": updates})
+    u = await db.users.find_one({"_id": ObjectId(staff_id)})
+    return {"id": str(u["_id"]), "name": u.get("name"), "role": u.get("role")}
+
+
+@api_router.delete("/staff/{staff_id}")
+async def delete_staff(staff_id: str, user: dict = Depends(require_owner)):
+    if user["id"] == staff_id:
+        raise HTTPException(status_code=400, detail="You cannot delete your own account.")
+    await db.users.delete_one({"_id": ObjectId(staff_id)})
+    return {"ok": True}
 
 
 @api_router.post("/auth/logout")
@@ -215,6 +297,7 @@ async def create_entry(input: EntryCreate, user: dict = Depends(get_current_user
         "amount": float(input.amount or 0),
         "customer_phone": (input.customer_phone or "").strip(),
         "provider": (input.provider or "").strip(),
+        "ticket": (input.ticket or "").strip(),
         "payment_method": None,
         "status": "open",
         "turned_in": False,
@@ -268,6 +351,7 @@ async def summary(date: str, shift: Optional[str] = None, user: dict = Depends(g
 
     totals = {
         "total_sales": 0.0, "cash_total": 0.0, "card_total": 0.0, "check_total": 0.0,
+        "card_fee_total": 0.0, "card_charged_total": 0.0,
         "battery_total": 0.0, "cash_call_total": 0.0,
         "unmarked_count": 0, "canceled_count": 0, "owed_total": 0.0, "turned_in_total": 0.0,
     }
@@ -308,9 +392,11 @@ async def summary(date: str, shift: Optional[str] = None, user: dict = Depends(g
                 d["owes"] += amt
         elif pm == "card":
             totals["card_total"] += amt
+            totals["card_fee_total"] += round(amt * 0.04, 2)
         elif pm == "check":
             totals["check_total"] += amt
 
+    totals["card_charged_total"] = round(totals["card_total"] + totals["card_fee_total"], 2)
     driver_list = sorted(drivers.values(), key=lambda x: x["owes"], reverse=True)
     provider_list = [{"provider": k, "total": v} for k, v in
                      sorted(providers.items(), key=lambda x: x[1], reverse=True)]
@@ -330,21 +416,23 @@ app.add_middleware(
 
 @app.on_event("startup")
 async def startup():
-    await db.users.create_index("email", unique=True)
+    # Legacy email-based unique index breaks PIN users (all email=null); drop it.
+    try:
+        await db.users.drop_index("email_1")
+    except Exception:
+        pass
+    # Remove any legacy email/password users (pre PIN migration).
+    await db.users.delete_many({"pin_hash": {"$exists": False}})
+
     await db.entries.create_index([("date", 1), ("shift", 1)])
     await db.providers.create_index("name", unique=True)
 
-    admin_email = os.environ.get("ADMIN_EMAIL", "admin@flinttowing.com")
-    admin_password = os.environ.get("ADMIN_PASSWORD", "admin123")
-    existing = await db.users.find_one({"email": admin_email})
-    if existing is None:
-        await db.users.insert_one({
-            "email": admin_email, "password_hash": hash_password(admin_password),
-            "name": "Office Admin", "role": "admin",
-            "created_at": datetime.now(timezone.utc).isoformat()})
-    elif not verify_password(admin_password, existing["password_hash"]):
-        await db.users.update_one({"email": admin_email},
-                                  {"$set": {"password_hash": hash_password(admin_password)}})
+    owners = [("9409", "Owner 1"), ("3110", "Owner 2")]
+    for pin, name in owners:
+        if not await find_user_by_pin(pin):
+            await db.users.insert_one({
+                "pin_hash": hash_pin(pin), "name": name, "role": "owner",
+                "created_at": datetime.now(timezone.utc).isoformat()})
 
     if await db.providers.count_documents({}) == 0:
         await db.providers.insert_many(

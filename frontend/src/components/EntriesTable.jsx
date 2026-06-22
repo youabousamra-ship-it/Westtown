@@ -159,6 +159,9 @@ export default function EntriesTable({ entries, onMark, onDelete }) {
                 {e.customer_phone && (
                   <div className="text-xs text-zinc-400 font-mono">{e.customer_phone}</div>
                 )}
+                {e.ticket && (
+                  <div className="text-[11px] text-zinc-500 font-mono">#{e.ticket}</div>
+                )}
               </td>
               <td className="p-3">
                 {e.entry_type === "battery" ? (
@@ -169,8 +172,13 @@ export default function EntriesTable({ entries, onMark, onDelete }) {
                   <span className="text-sm text-zinc-600">{e.provider || "—"}</span>
                 )}
               </td>
-              <td className="p-3 text-right font-mono font-semibold text-zinc-900">
-                {money(e.amount)}
+              <td className="p-3 text-right">
+                <div className="font-mono font-semibold text-zinc-900">{money(e.amount)}</div>
+                {e.status === "paid" && e.payment_method === "card" && (
+                  <div className="text-[11px] text-blue-600 font-mono">
+                    +4% {money(e.amount * 0.04)} = {money(e.amount * 1.04)}
+                  </div>
+                )}
               </td>
               <td className="p-3">
                 <StatusCell e={e} onMark={onMark} />

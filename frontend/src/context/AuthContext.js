@@ -21,20 +21,24 @@ export function AuthProvider({ children }) {
       });
   }, []);
 
-  const login = async (email, password) => {
+  const login = async (pin) => {
     try {
-      const { data } = await api.post("/auth/login", { email, password });
+      const { data } = await api.post("/auth/login", { pin });
       localStorage.setItem("ft_token", data.access_token);
       setUser(data.user);
       return { ok: true };
     } catch (e) {
-      return { ok: false, error: formatApiErrorDetail(e.response?.data?.detail) || e.message };
+      return {
+        ok: false,
+        notFound: e.response?.status === 404,
+        error: formatApiErrorDetail(e.response?.data?.detail) || e.message,
+      };
     }
   };
 
-  const register = async (name, email, password) => {
+  const register = async (name, pin) => {
     try {
-      const { data } = await api.post("/auth/register", { name, email, password });
+      const { data } = await api.post("/auth/register", { name, pin });
       localStorage.setItem("ft_token", data.access_token);
       setUser(data.user);
       return { ok: true };

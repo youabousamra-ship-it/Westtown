@@ -6,6 +6,7 @@ import QuickAdd from "@/components/QuickAdd";
 import EntriesTable from "@/components/EntriesTable";
 import SummaryPanel from "@/components/SummaryPanel";
 import ProvidersDialog from "@/components/ProvidersDialog";
+import StaffDialog from "@/components/StaffDialog";
 import { toast } from "sonner";
 import {
   Truck,
@@ -110,7 +111,7 @@ export default function Dashboard() {
             </div>
             <div>
               <div className="font-display font-black text-base tracking-tight leading-none">
-                FLINT TOWING
+                WESTTOWN TOWING
               </div>
               <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-amber-400">
                 Cash Sheet
@@ -121,6 +122,7 @@ export default function Dashboard() {
             <span className="hidden sm:block text-sm text-zinc-300">
               {user?.name} <span className="text-zinc-500">· {user?.role}</span>
             </span>
+            {user?.role === "owner" && <StaffDialog currentUserId={user.id} />}
             <button
               data-testid="logout-btn"
               onClick={logout}

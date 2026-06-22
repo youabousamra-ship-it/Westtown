@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Phone, DollarSign, User, BatteryCharging, PlusCircle, Loader2 } from "lucide-react";
+import { Phone, DollarSign, User, BatteryCharging, PlusCircle, Loader2, Hash } from "lucide-react";
 
 export default function QuickAdd({ providers, onAdd, defaultProvider }) {
   const [driver, setDriver] = useState("");
   const [amount, setAmount] = useState("");
   const [phone, setPhone] = useState("");
+  const [ticket, setTicket] = useState("");
   const [provider, setProvider] = useState(defaultProvider || "Regular cash call");
   const [isBattery, setIsBattery] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -18,6 +19,7 @@ export default function QuickAdd({ providers, onAdd, defaultProvider }) {
       driver_name: driver,
       amount: parseFloat(amount) || 0,
       customer_phone: phone,
+      ticket: isBattery ? "" : ticket,
       provider: isBattery ? "" : provider,
       entry_type: isBattery ? "battery" : "cash_call",
     });
@@ -25,6 +27,7 @@ export default function QuickAdd({ providers, onAdd, defaultProvider }) {
     setDriver("");
     setAmount("");
     setPhone("");
+    setTicket("");
   };
 
   return (
@@ -95,6 +98,17 @@ export default function QuickAdd({ providers, onAdd, defaultProvider }) {
                 placeholder="Customer phone (optional)"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
+              />
+            </div>
+
+            <div className="relative">
+              <Hash className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+              <input
+                data-testid="quick-add-ticket"
+                className="w-full bg-white border border-zinc-300 pl-8 pr-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-zinc-900"
+                placeholder="Ticket / Call # (optional)"
+                value={ticket}
+                onChange={(e) => setTicket(e.target.value)}
               />
             </div>
 

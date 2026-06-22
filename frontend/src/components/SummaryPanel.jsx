@@ -57,6 +57,16 @@ export default function SummaryPanel({ summary }) {
             <span className="text-[10px] uppercase text-purple-600 font-bold">Check</span>
           </div>
         </div>
+        {t.card_fee_total > 0 && (
+          <div className="px-3 pb-3">
+            <div className="flex items-center justify-between border border-blue-200 bg-blue-50 px-3 py-2 text-xs">
+              <span className="font-bold uppercase text-blue-700">Card +4% fee</span>
+              <span className="font-mono font-bold text-blue-700">
+                {money(t.card_fee_total)} → {money(t.card_charged_total)} charged
+              </span>
+            </div>
+          </div>
+        )}
         <div className="px-3 pb-3">
           <div className="flex items-center justify-between border border-amber-200 bg-amber-50 px-3 py-2">
             <span className="flex items-center gap-1.5 text-xs font-bold uppercase text-amber-700">

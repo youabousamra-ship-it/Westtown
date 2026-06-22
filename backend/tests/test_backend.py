@@ -16,8 +16,8 @@ BASE_URL = BASE_URL.rstrip("/")
 API = f"{BASE_URL}/api"
 TODAY = _date.today().isoformat()
 
-OWNER1_PIN = "9409"
-OWNER2_PIN = "3110"
+OWNER1_PIN = "9298"
+OWNER2_PIN = "2626"
 
 
 def _login(pin):
@@ -88,17 +88,26 @@ class TestPinAuth:
         r = requests.post(f"{API}/auth/register", json={"name": name, "pin": pin})
         assert r.status_code == 200, r.text
         data = r.json()
-        assert data["user"]["role"] == "dispatcher"
-        assert data["user"]["name"] == name
-        tok = data["access_token"]
+        # Iteration 5: register returns pending, no token issued.
+        assert data.get("pending") is True
+        assert "access_token" not in data
 
-        me = requests.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {tok}"})
-        assert me.status_code == 200
-        assert me.json()["role"] == "dispatcher"
+        # Pending dispatcher cannot login until owner approves.
+        bad = _login(pin)
+        assert bad.status_code == 403
 
-        # Cleanup: an owner deletes this dispatcher
+        # Owner approves
         owner_s, _ = _sess_for(OWNER1_PIN)
-        owner_s.delete(f"{API}/staff/{data['user']['id']}")
+        staff = owner_s.get(f"{API}/staff").json()
+        target = next(u for u in staff if u["name"] == name)
+        owner_s.patch(f"{API}/staff/{target['id']}", json={"status": "active"})
+
+        good = _login(pin)
+        assert good.status_code == 200
+        assert good.json()["user"]["role"] == "dispatcher"
+
+        # Cleanup
+        owner_s.delete(f"{API}/staff/{target['id']}")
 
     def test_register_duplicate_pin_blocked(self):
         r = requests.post(f"{API}/auth/register", json={"name": "X", "pin": OWNER1_PIN})
@@ -123,18 +132,26 @@ class TestStaffOwnerOnly:
         # Register a temp dispatcher
         pin = "8421"
         # Ensure pin is free
-        if _login(pin).status_code == 200:
+        if _login(pin).status_code != 404:
             pin = "8422"
         r = requests.post(f"{API}/auth/register", json={"name": "TEST_DispGuard", "pin": pin})
         assert r.status_code == 200, r.text
-        tok = r.json()["access_token"]
-        disp_id = r.json()["user"]["id"]
+
+        # Iter5: approve via owner so dispatcher can login
+        owner_s, _ = _sess_for(OWNER1_PIN)
+        staff_list = owner_s.get(f"{API}/staff").json()
+        disp = next(u for u in staff_list if u["name"] == "TEST_DispGuard")
+        disp_id = disp["id"]
+        owner_s.patch(f"{API}/staff/{disp_id}", json={"status": "active"})
+
+        login_r = _login(pin)
+        assert login_r.status_code == 200
+        tok = login_r.json()["access_token"]
 
         r2 = requests.get(f"{API}/staff", headers={"Authorization": f"Bearer {tok}"})
         assert r2.status_code == 403, r2.text
 
         # cleanup
-        owner_s, _ = _sess_for(OWNER1_PIN)
         owner_s.delete(f"{API}/staff/{disp_id}")
 
     def test_owner_can_list_staff(self, owner_session):

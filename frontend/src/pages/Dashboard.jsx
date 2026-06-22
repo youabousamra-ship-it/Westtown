@@ -9,7 +9,10 @@ import ProvidersDialog from "@/components/ProvidersDialog";
 import ServicesDialog from "@/components/ServicesDialog";
 import EquipmentDialog from "@/components/EquipmentDialog";
 import ChargeDialog from "@/components/ChargeDialog";
+import PayoutDialog from "@/components/PayoutDialog";
+import PayoutsPanel from "@/components/PayoutsPanel";
 import PaydayDialog from "@/components/PaydayDialog";
+import BalancesDialog from "@/components/BalancesDialog";
 import StaffDialog from "@/components/StaffDialog";
 import ReminderModal from "@/components/ReminderModal";
 import { toast } from "sonner";
@@ -34,17 +37,20 @@ export default function Dashboard() {
   const [providers, setProviders] = useState([]);
   const [services, setServices] = useState([]);
   const [equipment, setEquipment] = useState([]);
+  const [payouts, setPayouts] = useState([]);
   const [reminderOpen, setReminderOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const params = { date, shift };
-      const [e, s] = await Promise.all([
+      const [e, s, p] = await Promise.all([
         api.get("/entries", { params }),
         api.get("/summary", { params }),
+        api.get("/payouts", { params }),
       ]);
       setEntries(e.data);
       setSummary(s.data);
+      setPayouts(p.data);
     } catch (err) {
       toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Failed to load");
     }
@@ -155,6 +161,15 @@ export default function Dashboard() {
     setEquipment((s) => s.filter((x) => x.id !== id));
   };
 
+  const deletePayout = async (id) => {
+    try {
+      await api.delete(`/payouts/${id}`);
+      load();
+    } catch (err) {
+      toast.error("Delete failed");
+    }
+  };
+
   const shiftDate = (days) => {
     const [y, m, d] = date.split("-").map(Number);
     const dt = new Date(y, m - 1, d + days);
@@ -190,7 +205,8 @@ export default function Dashboard() {
             <span className="hidden sm:block text-sm text-zinc-300">
               {user?.name} <span className="text-zinc-500">· {user?.role}</span>
             </span>
-            <PaydayDialog />
+            {user?.role === "owner" && <PaydayDialog />}
+            {user?.role === "owner" && <BalancesDialog driverSuggestions={driverSuggestions} />}
             {user?.role === "owner" && <StaffDialog currentUserId={user.id} />}
             <button
               data-testid="logout-btn"
@@ -313,7 +329,16 @@ export default function Dashboard() {
       <main className="px-4 md:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
         <aside className="lg:col-span-3 flex flex-col gap-6">
           <QuickAdd providers={providers} services={services} onAdd={addEntry} />
-          <ChargeDialog equipment={equipment} driverSuggestions={driverSuggestions} />
+          <div className="grid grid-cols-1 gap-3">
+            <ChargeDialog equipment={equipment} driverSuggestions={driverSuggestions} />
+            <PayoutDialog
+              driverSuggestions={driverSuggestions}
+              date={date}
+              shift={shift === "all" ? currentShiftKey() : shift}
+              onCreated={load}
+            />
+          </div>
+          <PayoutsPanel payouts={payouts} onDelete={deletePayout} />
           <div className="hidden lg:block">
             <SummaryPanel summary={summary} />
           </div>

@@ -10,7 +10,7 @@ export default function Login() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
   const [pin, setPin] = useState("");
-  const [mode, setMode] = useState("pin"); // pin | register
+  const [mode, setMode] = useState("pin"); // pin | register | pending
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -37,7 +37,8 @@ export default function Login() {
     setLoading(true);
     const res = await register(name.trim(), pin);
     setLoading(false);
-    if (res.ok) navigate("/");
+    if (res.pending) setMode("pending");
+    else if (res.ok) navigate("/");
     else setError(res.error);
   };
 
@@ -164,7 +165,7 @@ export default function Login() {
                 New here? Punch in a fresh 4-digit PIN and tap Go to set up your name.
               </p>
             </>
-          ) : (
+          ) : mode === "register" ? (
             <>
               <div className="flex items-center gap-2 mb-1">
                 <Lock className="h-4 w-4 text-zinc-400" />
@@ -224,6 +225,33 @@ export default function Login() {
                 ← Back to PIN
               </button>
             </>
+          ) : (
+            <div data-testid="pending-screen" className="text-center py-6">
+              <div className="mx-auto h-14 w-14 bg-amber-100 border border-amber-300 flex items-center justify-center mb-4">
+                <Lock className="h-7 w-7 text-amber-600" />
+              </div>
+              <h2 className="font-display font-bold text-2xl tracking-tight text-zinc-900 mb-2">
+                Waiting for approval
+              </h2>
+              <p className="text-sm text-zinc-600 leading-relaxed">
+                Your account (PIN <span className="font-mono font-bold text-zinc-900">{pin}</span>)
+                was created. An <span className="font-semibold">owner must approve you</span> before
+                you can sign in. Ask an owner to open <span className="font-semibold">Staff</span>{" "}
+                and approve your PIN.
+              </p>
+              <button
+                data-testid="pending-back-to-pin"
+                onClick={() => {
+                  setMode("pin");
+                  setPin("");
+                  setName("");
+                  setError("");
+                }}
+                className="mt-6 text-sm text-zinc-600 hover:text-zinc-900 transition-colors"
+              >
+                ← Back to PIN
+              </button>
+            </div>
           )}
         </div>
       </div>

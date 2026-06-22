@@ -17,7 +17,7 @@ API = f"{BASE_URL}/api"
 TODAY = _date.today().isoformat()
 WEEK_AGO = (_date.today() - timedelta(days=6)).isoformat()
 
-OWNER1_PIN = "9409"
+OWNER1_PIN = "9298"
 
 SEEDED_EQUIPMENT = {"Jump Box", "Lockout Kit", "Jack", "Four-Way",
                     "Uniforms", "Chains", "Straps", "Bridle"}

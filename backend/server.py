@@ -126,6 +126,7 @@ class StaffUpdate(BaseModel):
     name: Optional[str] = None
     pin: Optional[str] = None
     role: Optional[str] = None
+    status: Optional[str] = None
 
 
 class EntryCreate(BaseModel):
@@ -184,6 +185,15 @@ class ChargeUpdate(BaseModel):
     status: Optional[str] = None  # open | settled
 
 
+class PayoutCreate(BaseModel):
+    payout_type: str  # loan | supplies | other
+    recipient: Optional[str] = ""
+    description: Optional[str] = ""
+    amount: float = 0.0
+    date: str
+    shift: Optional[str] = ""
+
+
 def clean_entry(doc: dict) -> dict:
     doc.pop("_id", None)
     return doc
@@ -191,7 +201,7 @@ def clean_entry(doc: dict) -> dict:
 
 # ---------- Auth routes ----------
 @api_router.post("/auth/register")
-async def register(input: RegisterInput, response: Response):
+async def register(input: RegisterInput):
     pin = input.pin.strip()
     validate_pin(pin)
     if not input.name.strip():
@@ -199,12 +209,10 @@ async def register(input: RegisterInput, response: Response):
     if await find_user_by_pin(pin):
         raise HTTPException(status_code=400, detail="That PIN is already in use. Try different 4 digits.")
     doc = {"pin_hash": hash_pin(pin), "name": input.name.strip(), "role": "dispatcher",
-           "created_at": datetime.now(timezone.utc).isoformat()}
-    result = await db.users.insert_one(doc)
-    uid = str(result.inserted_id)
-    token = create_access_token(uid)
-    set_auth_cookie(response, token)
-    return {"access_token": token, "user": {"id": uid, "name": input.name.strip(), "role": "dispatcher"}}
+           "status": "pending", "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.users.insert_one(doc)
+    return {"pending": True,
+            "message": "Account created. An owner must approve you before you can sign in."}
 
 
 @api_router.post("/auth/login")
@@ -214,6 +222,8 @@ async def login(input: LoginInput, response: Response):
     user = await find_user_by_pin(pin)
     if not user:
         raise HTTPException(status_code=404, detail="PIN not recognized")
+    if user.get("status") == "pending":
+        raise HTTPException(status_code=403, detail="Your account is awaiting owner approval.")
     uid = str(user["_id"])
     token = create_access_token(uid)
     set_auth_cookie(response, token)
@@ -230,7 +240,8 @@ async def require_owner(user: dict = Depends(get_current_user)) -> dict:
 @api_router.get("/staff")
 async def list_staff(user: dict = Depends(require_owner)):
     users = await db.users.find({}).sort("name", 1).to_list(500)
-    return [{"id": str(u["_id"]), "name": u.get("name"), "role": u.get("role")} for u in users]
+    return [{"id": str(u["_id"]), "name": u.get("name"), "role": u.get("role"),
+             "status": u.get("status", "active")} for u in users]
 
 
 @api_router.post("/staff")
@@ -243,9 +254,9 @@ async def create_staff(input: StaffCreate, user: dict = Depends(require_owner)):
         raise HTTPException(status_code=400, detail="That PIN is already in use.")
     role = input.role if input.role in ("owner", "dispatcher") else "dispatcher"
     doc = {"pin_hash": hash_pin(pin), "name": input.name.strip(), "role": role,
-           "created_at": datetime.now(timezone.utc).isoformat()}
+           "status": "active", "created_at": datetime.now(timezone.utc).isoformat()}
     result = await db.users.insert_one(doc)
-    return {"id": str(result.inserted_id), "name": input.name.strip(), "role": role}
+    return {"id": str(result.inserted_id), "name": input.name.strip(), "role": role, "status": "active"}
 
 
 @api_router.patch("/staff/{staff_id}")
@@ -255,6 +266,8 @@ async def update_staff(staff_id: str, input: StaffUpdate, user: dict = Depends(r
         updates["name"] = input.name.strip()
     if input.role in ("owner", "dispatcher"):
         updates["role"] = input.role
+    if input.status in ("active", "pending"):
+        updates["status"] = input.status
     if input.pin:
         validate_pin(input.pin.strip())
         existing = await find_user_by_pin(input.pin.strip())
@@ -269,7 +282,8 @@ async def update_staff(staff_id: str, input: StaffUpdate, user: dict = Depends(r
     if updates:
         await db.users.update_one({"_id": ObjectId(staff_id)}, {"$set": updates})
     u = await db.users.find_one({"_id": ObjectId(staff_id)})
-    return {"id": str(u["_id"]), "name": u.get("name"), "role": u.get("role")}
+    return {"id": str(u["_id"]), "name": u.get("name"), "role": u.get("role"),
+            "status": u.get("status", "active")}
 
 
 @api_router.delete("/staff/{staff_id}")
@@ -393,8 +407,8 @@ async def list_charges(status: Optional[str] = None, driver: Optional[str] = Non
 
 @api_router.post("/charges")
 async def create_charge(input: ChargeCreate, user: dict = Depends(get_current_user)):
-    if input.charge_type not in ("equipment", "damage"):
-        raise HTTPException(status_code=400, detail="charge_type must be 'equipment' or 'damage'")
+    if input.charge_type not in ("equipment", "damage", "adjustment", "payment"):
+        raise HTTPException(status_code=400, detail="Invalid charge_type")
     if not input.driver_name.strip():
         raise HTTPException(status_code=400, detail="Driver name required")
     now = datetime.now(timezone.utc).isoformat()
@@ -493,7 +507,7 @@ async def payday(date_from: str, date_to: str, user: dict = Depends(get_current_
         amt = float(c.get("amount") or 0)
         if c.get("charge_type") == "equipment":
             d["equipment"] += amt
-        else:
+        elif c.get("charge_type") == "damage":
             d["damages"] += amt
 
     for d in drivers.values():
@@ -512,6 +526,88 @@ async def payday(date_from: str, date_to: str, user: dict = Depends(get_current_
         "total_sales": round(sum(d["total_sales"] for d in rows), 2),
     }
     return {"from": date_from, "to": date_to, "rows": rows, "totals": totals}
+
+
+# ---------- Owner-only running driver balances (the Friday bill) ----------
+@api_router.get("/balances")
+async def balances(user: dict = Depends(require_owner)):
+    charges = await db.charges.find({}, {"_id": 0}).sort("date", -1).to_list(50000)
+    drivers = {}
+
+    def drow(name):
+        return drivers.setdefault(name, {
+            "driver_name": name, "charges": 0.0, "payments": 0.0, "balance": 0.0, "ledger": []})
+
+    for c in charges:
+        d = drow(c.get("driver_name") or "Unknown")
+        amt = float(c.get("amount") or 0)
+        if c.get("charge_type") == "payment":
+            d["payments"] += amt
+        else:
+            d["charges"] += amt
+        d["ledger"].append(c)
+
+    # Employee cash loans (payouts) add to what the driver owes.
+    loans = await db.payouts.find({"payout_type": "loan"}, {"_id": 0}).to_list(50000)
+    for p in loans:
+        name = (p.get("recipient") or "").strip() or "Unknown"
+        d = drow(name)
+        amt = float(p.get("amount") or 0)
+        d["charges"] += amt
+        d["ledger"].append({
+            "charge_type": "loan",
+            "description": p.get("description") or "Cash loan",
+            "amount": amt, "date": p.get("date"), "status": "open",
+        })
+
+    rows = []
+    for d in drivers.values():
+        d["balance"] = round(d["charges"] - d["payments"], 2)
+        d["charges"] = round(d["charges"], 2)
+        d["payments"] = round(d["payments"], 2)
+        d["ledger"].sort(key=lambda x: x.get("date") or "", reverse=True)
+        rows.append(d)
+    rows.sort(key=lambda x: x["balance"], reverse=True)
+    return {"rows": rows, "total_outstanding": round(sum(d["balance"] for d in rows), 2)}
+
+
+# ---------- Cash payouts from the drawer ----------
+@api_router.get("/payouts")
+async def list_payouts(date: str, shift: Optional[str] = None, user: dict = Depends(get_current_user)):
+    query = {"date": date}
+    if shift and shift != "all":
+        query["shift"] = shift
+    return await db.payouts.find(query, {"_id": 0}).sort("created_at", -1).to_list(2000)
+
+
+@api_router.post("/payouts")
+async def create_payout(input: PayoutCreate, user: dict = Depends(get_current_user)):
+    if input.payout_type not in ("loan", "supplies", "other"):
+        raise HTTPException(status_code=400, detail="Invalid payout_type")
+    if not (float(input.amount or 0) > 0):
+        raise HTTPException(status_code=400, detail="Amount required")
+    if input.payout_type == "loan" and not (input.recipient or "").strip():
+        raise HTTPException(status_code=400, detail="Loans need the employee name")
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {
+        "id": str(uuid.uuid4()),
+        "payout_type": input.payout_type,
+        "recipient": (input.recipient or "").strip(),
+        "description": (input.description or "").strip(),
+        "amount": float(input.amount),
+        "date": input.date,
+        "shift": input.shift or "",
+        "created_by": user.get("name"),
+        "created_at": now,
+    }
+    await db.payouts.insert_one(dict(doc))
+    return doc
+
+
+@api_router.delete("/payouts/{payout_id}")
+async def delete_payout(payout_id: str, user: dict = Depends(get_current_user)):
+    await db.payouts.delete_one({"id": payout_id})
+    return {"ok": True}
 
 
 # ---------- Entry routes ----------
@@ -667,12 +763,23 @@ async def startup():
     await db.entries.create_index([("date", 1), ("shift", 1)])
     await db.providers.create_index("name", unique=True)
 
-    owners = [("9409", "Owner 1"), ("3110", "Owner 2")]
+    owners = [("9298", "Owner 1"), ("2626", "Owner 2")]
+    # Migrate: every existing user gets a status (default active so current staff aren't locked out).
+    await db.users.update_many({"status": {"$exists": False}}, {"$set": {"status": "active"}})
+    # Remove superseded default owner PINs (9409/3110) if still in default state.
+    for old_pin in ("9409", "3110"):
+        ou = await find_user_by_pin(old_pin)
+        if ou and ou.get("name") in ("Owner 1", "Owner 2"):
+            await db.users.delete_one({"_id": ou["_id"]})
     for pin, name in owners:
-        if not await find_user_by_pin(pin):
+        existing = await find_user_by_pin(pin)
+        if not existing:
             await db.users.insert_one({
                 "pin_hash": hash_pin(pin), "name": name, "role": "owner",
-                "created_at": datetime.now(timezone.utc).isoformat()})
+                "status": "active", "created_at": datetime.now(timezone.utc).isoformat()})
+        elif existing.get("role") != "owner" or existing.get("status") != "active":
+            await db.users.update_one({"_id": existing["_id"]},
+                                      {"$set": {"role": "owner", "status": "active"}})
 
     if await db.providers.count_documents({}) == 0:
         await db.providers.insert_many(

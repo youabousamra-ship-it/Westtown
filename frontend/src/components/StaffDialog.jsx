@@ -8,7 +8,7 @@ import {
   DialogDescription,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Users, Plus, Trash2, ShieldCheck, User } from "lucide-react";
+import { Users, Plus, Trash2, ShieldCheck, User, Check } from "lucide-react";
 import { toast } from "sonner";
 
 export default function StaffDialog({ currentUserId }) {
@@ -47,6 +47,18 @@ export default function StaffDialog({ currentUserId }) {
       toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Failed");
     }
   };
+
+  const approve = async (id) => {
+    try {
+      await api.patch(`/staff/${id}`, { status: "active" });
+      toast.success("Approved");
+      load();
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Failed");
+    }
+  };
+
+  const pending = staff.filter((s) => s.status === "pending");
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -101,6 +113,38 @@ export default function StaffDialog({ currentUserId }) {
           </button>
         </form>
 
+        {pending.length > 0 && (
+          <div className="border border-amber-300 bg-amber-50 p-3" data-testid="pending-approvals">
+            <div className="text-xs font-bold uppercase tracking-wide text-amber-700 mb-2">
+              {pending.length} pending approval{pending.length > 1 ? "s" : ""}
+            </div>
+            <div className="space-y-1.5">
+              {pending.map((s) => (
+                <div key={s.id} className="flex items-center justify-between bg-white border border-amber-200 px-3 py-2">
+                  <span className="text-sm font-medium text-zinc-800">{s.name}</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      data-testid={`approve-staff-${s.id}`}
+                      onClick={() => approve(s.id)}
+                      className="inline-flex items-center gap-1 bg-green-600 text-white px-2.5 py-1 text-xs font-bold uppercase tracking-wide hover:bg-green-700 transition-colors"
+                    >
+                      <Check className="h-3.5 w-3.5" /> Approve
+                    </button>
+                    <button
+                      data-testid={`reject-staff-${s.id}`}
+                      onClick={() => remove(s.id)}
+                      className="text-zinc-400 hover:text-red-500 transition-colors"
+                      title="Reject"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="max-h-72 overflow-y-auto border border-zinc-200 divide-y divide-zinc-100">
           {staff.map((s) => (
             <div key={s.id} className="flex items-center justify-between px-3 py-2 hover:bg-zinc-50">
@@ -114,6 +158,11 @@ export default function StaffDialog({ currentUserId }) {
                 <span className="text-[10px] font-bold uppercase tracking-wide text-zinc-400">
                   {s.role}
                 </span>
+                {s.status === "pending" && (
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-amber-600 bg-amber-100 px-1.5 py-0.5">
+                    pending
+                  </span>
+                )}
               </div>
               {s.id !== currentUserId && (
                 <button

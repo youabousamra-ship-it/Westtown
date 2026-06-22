@@ -39,6 +39,9 @@ export function AuthProvider({ children }) {
   const register = async (name, pin) => {
     try {
       const { data } = await api.post("/auth/register", { name, pin });
+      if (data.pending) {
+        return { ok: true, pending: true, message: data.message };
+      }
       localStorage.setItem("ft_token", data.access_token);
       setUser(data.user);
       return { ok: true };

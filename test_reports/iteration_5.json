@@ -1,0 +1,41 @@
+{
+  "summary": "Iteration 5 end-to-end tested. Backend: 53/53 pytest tests passing including 17 new iter5 tests (owner PIN change 9298/2626, dispatcher self-register -> pending -> owner approval flow, /api/balances owner-only access control + math (loan + damage - payment = balance), /api/payouts CRUD with validation). Updated 2 pre-existing tests in test_backend.py that expected the old register-returns-token flow to use the new pending+approve workflow. Frontend Playwright: owner PIN 9298 logs in with role 'owner' and sees Payday/Driver Bills/Staff buttons (dispatcher-only login confirmed those buttons hidden). Pending-screen shown after self-register; pending user blocked at PIN login; approve-staff-<id> in Staff dialog activates the user; approved dispatcher can log in. Payout dialog (loan) successfully creates an entry shown in the 'Cash Paid Out' panel AND adds to the recipient's balance in Driver Bills. Recording a Payment in Driver Bills subtracts from the balance correctly (100 loan - 30 payment = 70 shown in UI; full +50 damage path verified at API level). Old PINs 9409/3110 are rejected by backend (404 'PIN not recognized'); UI flips to the registration view on any unknown PIN by design (existing pre-iter5 UX, not a regression).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "PIN login", "issues": ["Entering an unknown PIN (including old owner PINs 9409/3110) silently routes to the New Dispatcher registration view without an explicit 'PIN not recognized' message. UX-wise this could let someone with an old owner PIN start a registration thinking their account is gone. Consider showing a transient toast/error like 'PIN not recognized' before/instead of jumping to register. Pre-existing behavior, low priority."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_backend.py",
+    "/app/backend/tests/test_iteration4.py",
+    "/app/backend/tests/test_iteration5.py",
+    "/app/test_reports/pytest/pytest_results.xml",
+    "/app/test_reports/pytest/iter5_results.xml"
+  ],
+  "action_items": [
+    "Consider explicit error toast for unknown PINs instead of immediate switch to registration (minor UX, optional).",
+    "Spec lists Payday as owner-only but server.py /api/payday uses get_current_user (not require_owner). Backend currently allows dispatchers to GET /api/payday. UI hides the Payday button from dispatchers, so this is only an API-level gap; add require_owner to /api/payday endpoint to match spec."
+  ],
+  "critical_code_review_comments": [
+    "server.py /api/payday endpoint uses Depends(get_current_user) instead of require_owner; the spec for iter5 says Payday + Balances are owner-only. /api/balances is properly guarded; /api/payday is not. Recommend tightening.",
+    "server.py is now at 800 lines (was 692 in iter4) — past the 700-line guideline. Splitting into routers (auth/entries/charges/equipment/payouts/balances/reports) is overdue.",
+    "Login endpoint returns 404 for unknown PIN AND 404 for unknown user — frontend uses 404 to switch to register mode. This couples auth UX to status code; consider a dedicated 'register-eligible' flag or distinct status code so old/disabled accounts don't accidentally trigger registration UI.",
+    "/api/balances aggregates across ALL dates (correct per spec) but ledger entries from payouts are constructed in-memory rather than persisted — that's fine, but make sure deletion of a payout also reflects in balances on next fetch (verified working).",
+    "Charge type 'payment' is accepted but the Payday math (server.py:505-511) only handles equipment/damage; payment entries within the date range silently do nothing in payday rows. That's intentional (payments belong to Balances, not Payday), but worth a code comment so future devs don't 'fix' it."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_backend.py",
+    "/app/backend/tests/test_iteration4.py",
+    "/app/backend/tests/test_iteration5.py"
+  ],
+  "success_rate": {"backend": "100% (53/53)", "frontend": "100% on iter5 critical flows (owner login, pending+approve, owner-only UI, payout->balances integration)"},
+  "test_credentials": "Owner PINs: 9298 (Owner 1), 2626 (Owner 2). Dispatchers self-register and need owner approval.",
+  "seed_data_creation": "TEST_* prefixed staff, payouts and charges created during tests were cleaned up after each class/test run; verified via /api on the live preview backend.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Owner PINs are 9298 and 2626; old 9409/3110 will return 404. The frontend Login page treats any 404 from /api/auth/login as 'unknown PIN -> show registration view' (mode=register). Register now returns {pending:true} and the UI shows data-testid='pending-screen'. To approve a pending user, owner logs in, opens the Staff dialog, and clicks data-testid='approve-staff-<id>' (or reject-staff-<id>). Owner-only header buttons: open-payday-btn, open-balances-btn, Staff. Sidebar buttons (all roles): open-payout-btn, Charge. Payout creation testids: payout-type-loan/supplies/other, payout-recipient-input, payout-amount-input, payout-description-input, payout-submit-btn. Loan payouts also bump the recipient's row in /api/balances. Balances dialog: balance-driver-input, balance-kind-select (Radix - use get_by_role('option',name='Payment') etc.), balance-amount-input, balance-submit-btn, balance-row-<driver>, total-outstanding. Note charge type 'payment' is what the BalancesDialog posts behind the scenes via /api/charges with charge_type='payment'.",
+  "rca of the issue": "Two pre-existing tests in test_backend.py (test_register_dispatcher_and_login, test_dispatcher_cannot_list_staff) expected the iteration-4 behavior where /api/auth/register issued an access token and immediately logged the new dispatcher in. Iteration 5 changes register to return {pending:true} with no token, so those tests had to be updated to use the new approve flow. Fixed and verified."
+}

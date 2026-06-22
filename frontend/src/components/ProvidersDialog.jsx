@@ -4,6 +4,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Settings, Plus, Trash2 } from "lucide-react";
@@ -31,6 +32,10 @@ export default function ProvidersDialog({ providers, onAdd, onDelete }) {
       <DialogContent className="rounded-none sm:rounded-none border-zinc-300">
         <DialogHeader>
           <DialogTitle className="font-display">Manage Call Sources</DialogTitle>
+          <DialogDescription>
+            These are where your calls come from (AAA, Towbook, insurance, etc.). Add or remove
+            sources used in the cash sheet.
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={add} className="flex gap-2">
           <input

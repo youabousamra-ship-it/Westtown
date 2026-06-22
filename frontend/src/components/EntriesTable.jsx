@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { money } from "@/lib/apiClient";
 import {
   Banknote,
@@ -9,6 +10,7 @@ import {
   Check,
   Clock,
   Undo2,
+  Pencil,
 } from "lucide-react";
 
 const PM_BADGE = {
@@ -114,6 +116,52 @@ function OwesCell({ e, onMark }) {
   );
 }
 
+function AmountCell({ e, onMark }) {
+  const [editing, setEditing] = useState(false);
+  const [val, setVal] = useState(String(e.amount));
+  useEffect(() => setVal(String(e.amount)), [e.amount]);
+
+  const save = () => {
+    setEditing(false);
+    const n = parseFloat(val);
+    if (!isNaN(n) && n !== e.amount) onMark(e.id, { amount: n });
+    else setVal(String(e.amount));
+  };
+
+  if (editing) {
+    return (
+      <input
+        data-testid={`amount-input-${e.id}`}
+        autoFocus
+        type="number"
+        step="0.01"
+        value={val}
+        onChange={(ev) => setVal(ev.target.value)}
+        onBlur={save}
+        onKeyDown={(ev) => {
+          if (ev.key === "Enter") save();
+          if (ev.key === "Escape") {
+            setEditing(false);
+            setVal(String(e.amount));
+          }
+        }}
+        className="w-24 text-right border-2 border-zinc-900 px-2 py-1 text-sm font-mono focus:outline-none"
+      />
+    );
+  }
+  return (
+    <button
+      data-testid={`amount-edit-${e.id}`}
+      onClick={() => setEditing(true)}
+      title="Tap to change the amount"
+      className="group inline-flex items-center gap-1.5 font-mono font-semibold text-zinc-900 hover:text-amber-600 transition-colors"
+    >
+      {money(e.amount)}
+      <Pencil className="h-3 w-3 text-zinc-300 group-hover:text-amber-600" />
+    </button>
+  );
+}
+
 export default function EntriesTable({ entries, onMark, onDelete }) {
   if (entries.length === 0) {
     return (
@@ -169,11 +217,16 @@ export default function EntriesTable({ entries, onMark, onDelete }) {
                     Battery Sale
                   </span>
                 ) : (
-                  <span className="text-sm text-zinc-600">{e.provider || "—"}</span>
+                  <div>
+                    {e.service && (
+                      <div className="text-sm font-medium text-zinc-800">{e.service}</div>
+                    )}
+                    <div className="text-xs text-zinc-500">{e.provider || "—"}</div>
+                  </div>
                 )}
               </td>
               <td className="p-3 text-right">
-                <div className="font-mono font-semibold text-zinc-900">{money(e.amount)}</div>
+                <AmountCell e={e} onMark={onMark} />
                 {e.status === "paid" && e.payment_method === "card" && (
                   <div className="text-[11px] text-blue-600 font-mono">
                     +4% {money(e.amount * 0.04)} = {money(e.amount * 1.04)}

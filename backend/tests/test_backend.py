@@ -269,3 +269,127 @@ class TestProviders:
         s.delete(f"{API}/providers/{pid}")
         names2 = [p["name"] for p in s.get(f"{API}/providers").json()]
         assert new not in names2
+
+
+# ---------- SERVICES (iteration 3) ----------
+class TestServices:
+    created_ids = []
+
+    @classmethod
+    def teardown_class(cls):
+        s, _ = _sess_for(OWNER1_PIN)
+        for sid in cls.created_ids:
+            s.delete(f"{API}/services/{sid}")
+
+    def test_seeded_services_present(self, owner_session):
+        s, _ = owner_session
+        r = s.get(f"{API}/services")
+        assert r.status_code == 200
+        items = r.json()
+        names = {x["name"]: x for x in items}
+        # Spot-check seeded items with starting prices
+        assert "Towing" in names and float(names["Towing"]["price"]) == 65.0
+        assert "Winch-out" in names and float(names["Winch-out"]["price"]) == 80.0
+        assert "Accident Tow (priority)" in names and float(names["Accident Tow (priority)"]["price"]) == 150.0
+
+    def test_add_and_delete_service(self, owner_session):
+        s, _ = owner_session
+        sname = f"TEST_Lockout_{uuid.uuid4().hex[:6]}"
+        cr = s.post(f"{API}/services", json={"name": sname, "price": 90})
+        assert cr.status_code == 200, cr.text
+        body = cr.json()
+        assert body["name"] == sname
+        assert float(body["price"]) == 90.0
+        sid = body["id"]
+        TestServices.created_ids.append(sid)
+
+        # verify via GET
+        listed = s.get(f"{API}/services").json()
+        assert any(x["id"] == sid and float(x["price"]) == 90.0 for x in listed)
+
+        # delete
+        d = s.delete(f"{API}/services/{sid}")
+        assert d.status_code == 200
+        listed2 = s.get(f"{API}/services").json()
+        assert not any(x["id"] == sid for x in listed2)
+        TestServices.created_ids.remove(sid)
+
+    def test_services_require_auth(self):
+        r = requests.get(f"{API}/services")
+        assert r.status_code == 401
+
+
+# ---------- ENTRY service field + amount edit (iteration 3) ----------
+class TestEntryServiceAndAmountEdit:
+    created_ids = []
+
+    @classmethod
+    def teardown_class(cls):
+        s, _ = _sess_for(OWNER1_PIN)
+        for eid in cls.created_ids:
+            s.delete(f"{API}/entries/{eid}")
+
+    def test_create_entry_with_service_persists(self, owner_session):
+        s, _ = owner_session
+        payload = {
+            "date": TODAY, "shift": "day", "entry_type": "cash_call",
+            "driver_name": "TEST_SvcDriver", "amount": 80.0,
+            "provider": "Regular cash call", "ticket": "S-9001",
+            "service": "Winch-out",
+        }
+        r = s.post(f"{API}/entries", json=payload)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["service"] == "Winch-out"
+        assert body["ticket"] == "S-9001"
+        TestEntryServiceAndAmountEdit.created_ids.append(body["id"])
+
+        listed = s.get(f"{API}/entries", params={"date": TODAY, "shift": "all"}).json()
+        assert any(x["id"] == body["id"] and x.get("service") == "Winch-out" for x in listed)
+
+    def test_patch_amount_persists_and_keeps_status(self, owner_session):
+        s, _ = owner_session
+        # Create with amount 80
+        r = s.post(f"{API}/entries", json={
+            "date": TODAY, "shift": "day", "entry_type": "cash_call",
+            "driver_name": "TEST_AmtEdit", "amount": 80.0,
+            "provider": "Regular cash call", "service": "Winch-out",
+        })
+        assert r.status_code == 200, r.text
+        e = r.json()
+        eid = e["id"]
+        TestEntryServiceAndAmountEdit.created_ids.append(eid)
+        assert e["status"] == "open"
+        assert e["payment_method"] is None
+
+        # PATCH amount -> 250 (charge more for distance/priority)
+        up = s.patch(f"{API}/entries/{eid}", json={"amount": 250})
+        assert up.status_code == 200, up.text
+        updated = up.json()
+        assert float(updated["amount"]) == 250.0
+        # Status MUST NOT change because of amount edit
+        assert updated["status"] == "open"
+        assert updated["payment_method"] is None
+
+        # Verify via list (persistence)
+        listed = s.get(f"{API}/entries", params={"date": TODAY, "shift": "all"}).json()
+        found = next(x for x in listed if x["id"] == eid)
+        assert float(found["amount"]) == 250.0
+        assert found["status"] == "open"
+
+    def test_amount_edit_after_payment_keeps_payment(self, owner_session):
+        s, _ = owner_session
+        r = s.post(f"{API}/entries", json={
+            "date": TODAY, "shift": "day", "entry_type": "cash_call",
+            "driver_name": "TEST_AmtAfterPaid", "amount": 100.0,
+            "provider": "Regular cash call",
+        })
+        eid = r.json()["id"]
+        TestEntryServiceAndAmountEdit.created_ids.append(eid)
+        s.patch(f"{API}/entries/{eid}", json={"payment_method": "card"})
+        up = s.patch(f"{API}/entries/{eid}", json={"amount": 175})
+        assert up.status_code == 200
+        body = up.json()
+        assert float(body["amount"]) == 175.0
+        assert body["status"] == "paid"
+        assert body["payment_method"] == "card"

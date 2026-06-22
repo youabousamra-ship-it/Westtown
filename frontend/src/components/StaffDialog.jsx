@@ -5,6 +5,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Users, Plus, Trash2, ShieldCheck, User } from "lucide-react";
@@ -60,6 +61,9 @@ export default function StaffDialog({ currentUserId }) {
       <DialogContent className="rounded-none sm:rounded-none border-zinc-300">
         <DialogHeader>
           <DialogTitle className="font-display">Manage Staff & PINs</DialogTitle>
+          <DialogDescription>
+            Add dispatchers and owners with their name and 4-digit PIN (last 4 of their cell).
+          </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={add} className="grid grid-cols-12 gap-2">

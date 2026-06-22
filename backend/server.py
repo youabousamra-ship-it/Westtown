@@ -28,6 +28,11 @@ DEFAULT_PROVIDERS = [
     "AAA over mileage", "Regular cash call", "Allstate", "Progressive",
     "Urgently", "Towbooks", "Safer Road Rescue", "QSR",
 ]
+DEFAULT_SERVICES = [
+    ("Towing", 65), ("Winch-out", 80), ("Tire Change", 50), ("Jump Start", 50),
+    ("Air Delivery", 50), ("Fuel - Gasoline (1 gal)", 55), ("Fuel - Diesel (5 gal)", 175),
+    ("Roadside Assistance", 50), ("Accident Tow (priority)", 150),
+]
 
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
@@ -128,6 +133,7 @@ class EntryCreate(BaseModel):
     customer_phone: Optional[str] = ""
     provider: Optional[str] = ""
     ticket: Optional[str] = ""
+    service: Optional[str] = ""
 
 
 class EntryUpdate(BaseModel):
@@ -136,6 +142,7 @@ class EntryUpdate(BaseModel):
     customer_phone: Optional[str] = None
     provider: Optional[str] = None
     ticket: Optional[str] = None
+    service: Optional[str] = None
     entry_type: Optional[str] = None
     shift: Optional[str] = None
     payment_method: Optional[str] = None  # cash | card | check
@@ -145,6 +152,11 @@ class EntryUpdate(BaseModel):
 
 class ProviderCreate(BaseModel):
     name: str
+
+
+class ServiceCreate(BaseModel):
+    name: str
+    price: float = 0.0
 
 
 def clean_entry(doc: dict) -> dict:
@@ -224,6 +236,11 @@ async def update_staff(staff_id: str, input: StaffUpdate, user: dict = Depends(r
         if existing and str(existing["_id"]) != staff_id:
             raise HTTPException(status_code=400, detail="That PIN is already in use.")
         updates["pin_hash"] = hash_pin(input.pin.strip())
+    if updates.get("role") == "dispatcher":
+        target = await db.users.find_one({"_id": ObjectId(staff_id)})
+        owner_count = await db.users.count_documents({"role": "owner"})
+        if target and target.get("role") == "owner" and owner_count <= 1:
+            raise HTTPException(status_code=400, detail="You must keep at least one owner.")
     if updates:
         await db.users.update_one({"_id": ObjectId(staff_id)}, {"$set": updates})
     u = await db.users.find_one({"_id": ObjectId(staff_id)})
@@ -275,6 +292,33 @@ async def delete_provider(provider_id: str, user: dict = Depends(get_current_use
     return {"ok": True}
 
 
+# ---------- Service routes ----------
+@api_router.get("/services")
+async def list_services(user: dict = Depends(get_current_user)):
+    items = await db.services.find({}, {"_id": 0}).sort("name", 1).to_list(500)
+    return items
+
+
+@api_router.post("/services")
+async def add_service(input: ServiceCreate, user: dict = Depends(get_current_user)):
+    name = input.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Name required")
+    existing = await db.services.find_one({"name": name})
+    if existing:
+        await db.services.update_one({"name": name}, {"$set": {"price": float(input.price or 0)}})
+        return {"id": existing.get("id"), "name": name, "price": float(input.price or 0)}
+    doc = {"id": str(uuid.uuid4()), "name": name, "price": float(input.price or 0)}
+    await db.services.insert_one(dict(doc))
+    return doc
+
+
+@api_router.delete("/services/{service_id}")
+async def delete_service(service_id: str, user: dict = Depends(get_current_user)):
+    await db.services.delete_one({"id": service_id})
+    return {"ok": True}
+
+
 # ---------- Entry routes ----------
 @api_router.get("/entries")
 async def list_entries(date: str, shift: Optional[str] = None, user: dict = Depends(get_current_user)):
@@ -298,6 +342,7 @@ async def create_entry(input: EntryCreate, user: dict = Depends(get_current_user
         "customer_phone": (input.customer_phone or "").strip(),
         "provider": (input.provider or "").strip(),
         "ticket": (input.ticket or "").strip(),
+        "service": (input.service or "").strip(),
         "payment_method": None,
         "status": "open",
         "turned_in": False,
@@ -437,6 +482,10 @@ async def startup():
     if await db.providers.count_documents({}) == 0:
         await db.providers.insert_many(
             [{"id": str(uuid.uuid4()), "name": n} for n in DEFAULT_PROVIDERS])
+
+    if await db.services.count_documents({}) == 0:
+        await db.services.insert_many(
+            [{"id": str(uuid.uuid4()), "name": n, "price": float(p)} for n, p in DEFAULT_SERVICES])
 
 
 @app.on_event("shutdown")

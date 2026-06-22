@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, formatApiErrorDetail } from "@/lib/apiClient";
 import { useAuth } from "@/context/AuthContext";
 import { SHIFTS, currentShiftKey, todayStr, prettyDate } from "@/lib/shifts";
@@ -6,7 +6,9 @@ import QuickAdd from "@/components/QuickAdd";
 import EntriesTable from "@/components/EntriesTable";
 import SummaryPanel from "@/components/SummaryPanel";
 import ProvidersDialog from "@/components/ProvidersDialog";
+import ServicesDialog from "@/components/ServicesDialog";
 import StaffDialog from "@/components/StaffDialog";
+import ReminderModal from "@/components/ReminderModal";
 import { toast } from "sonner";
 import {
   Truck,
@@ -15,7 +17,10 @@ import {
   ChevronRight,
   AlertTriangle,
   CalendarDays,
+  BellRing,
 } from "lucide-react";
+
+const REMINDER_MS = 30 * 60 * 1000; // 30 minutes
 
 export default function Dashboard() {
   const { user, logout } = useAuth();
@@ -24,6 +29,8 @@ export default function Dashboard() {
   const [entries, setEntries] = useState([]);
   const [summary, setSummary] = useState(null);
   const [providers, setProviders] = useState([]);
+  const [services, setServices] = useState([]);
+  const [reminderOpen, setReminderOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -45,6 +52,32 @@ export default function Dashboard() {
 
   useEffect(() => {
     api.get("/providers").then((r) => setProviders(r.data)).catch(() => {});
+    api.get("/services").then((r) => setServices(r.data)).catch(() => {});
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
+    }
+  }, []);
+
+  const openEntries = useMemo(() => entries.filter((e) => e.status === "open"), [entries]);
+  const openRef = useRef(openEntries);
+  openRef.current = openEntries;
+
+  // Every 30 minutes, nag dispatch to close out any unmarked calls.
+  useEffect(() => {
+    const id = setInterval(() => {
+      const open = openRef.current;
+      if (open.length > 0) {
+        setReminderOpen(true);
+        try {
+          if ("Notification" in window && Notification.permission === "granted") {
+            new Notification("Westtown Towing — close out your calls", {
+              body: `${open.length} call(s) still need a payment marked.`,
+            });
+          }
+        } catch (e) {}
+      }
+    }, REMINDER_MS);
+    return () => clearInterval(id);
   }, []);
 
   const addEntry = async (payload) => {
@@ -85,6 +118,19 @@ export default function Dashboard() {
   const deleteProvider = async (id) => {
     await api.delete(`/providers/${id}`);
     setProviders((p) => p.filter((x) => x.id !== id));
+  };
+
+  const addService = async (name, price) => {
+    const r = await api.post("/services", { name, price });
+    setServices((s) => {
+      const others = s.filter((x) => x.name !== r.data.name);
+      return [...others, r.data].sort((a, b) => a.name.localeCompare(b.name));
+    });
+  };
+
+  const deleteService = async (id) => {
+    await api.delete(`/services/${id}`);
+    setServices((s) => s.filter((x) => x.id !== id));
   };
 
   const shiftDate = (days) => {
@@ -205,6 +251,11 @@ export default function Dashboard() {
               onAdd={addProvider}
               onDelete={deleteProvider}
             />
+            <ServicesDialog
+              services={services}
+              onAdd={addService}
+              onDelete={deleteService}
+            />
           </div>
         </div>
       </div>
@@ -213,20 +264,27 @@ export default function Dashboard() {
       {unmarked > 0 && (
         <div
           data-testid="unmarked-banner"
-          className="bg-red-600 text-white px-4 md:px-6 py-3 flex items-center gap-3"
+          className="bg-red-600 text-white px-4 md:px-6 py-3 flex flex-wrap items-center gap-3"
         >
           <AlertTriangle className="h-5 w-5 shrink-0 animate-pulse" />
-          <span className="font-display font-bold text-sm md:text-base">
-            {unmarked} call{unmarked > 1 ? "s" : ""} still UNMARKED — tap Cash / Card / Check /
+          <span className="font-display font-bold text-sm md:text-base flex-1 min-w-0">
+            {unmarked} call{unmarked > 1 ? "s" : ""} still UNMARKED — mark Cash / Card / Check /
             Canceled before shift change so drivers get paid right.
           </span>
+          <button
+            data-testid="review-unmarked-btn"
+            onClick={() => setReminderOpen(true)}
+            className="inline-flex items-center gap-1.5 bg-white text-red-700 px-3 py-1.5 text-xs font-bold uppercase tracking-wide hover:bg-red-50 transition-colors shrink-0"
+          >
+            <BellRing className="h-3.5 w-3.5" /> Review &amp; mark now
+          </button>
         </div>
       )}
 
       {/* Main grid */}
       <main className="px-4 md:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
         <aside className="lg:col-span-3 flex flex-col gap-6">
-          <QuickAdd providers={providers} onAdd={addEntry} />
+          <QuickAdd providers={providers} services={services} onAdd={addEntry} />
           <div className="hidden lg:block">
             <SummaryPanel summary={summary} />
           </div>
@@ -247,6 +305,13 @@ export default function Dashboard() {
           </div>
         </section>
       </main>
+
+      <ReminderModal
+        open={reminderOpen}
+        onOpenChange={setReminderOpen}
+        openEntries={openEntries}
+        onMark={markEntry}
+      />
     </div>
   );
 }

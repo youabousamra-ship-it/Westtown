@@ -2,14 +2,21 @@ import { useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Phone, DollarSign, User, BatteryCharging, PlusCircle, Loader2, Hash } from "lucide-react";
 
-export default function QuickAdd({ providers, onAdd, defaultProvider }) {
+export default function QuickAdd({ providers, services = [], onAdd, defaultProvider }) {
   const [driver, setDriver] = useState("");
   const [amount, setAmount] = useState("");
   const [phone, setPhone] = useState("");
   const [ticket, setTicket] = useState("");
+  const [service, setService] = useState("");
   const [provider, setProvider] = useState(defaultProvider || "Regular cash call");
   const [isBattery, setIsBattery] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const pickService = (name) => {
+    setService(name);
+    const s = services.find((x) => x.name === name);
+    if (s && (!amount || parseFloat(amount) === 0)) setAmount(String(s.price));
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -20,6 +27,7 @@ export default function QuickAdd({ providers, onAdd, defaultProvider }) {
       amount: parseFloat(amount) || 0,
       customer_phone: phone,
       ticket: isBattery ? "" : ticket,
+      service: isBattery ? "" : service,
       provider: isBattery ? "" : provider,
       entry_type: isBattery ? "battery" : "cash_call",
     });
@@ -28,6 +36,7 @@ export default function QuickAdd({ providers, onAdd, defaultProvider }) {
     setAmount("");
     setPhone("");
     setTicket("");
+    setService("");
   };
 
   return (
@@ -74,6 +83,24 @@ export default function QuickAdd({ providers, onAdd, defaultProvider }) {
             autoFocus
           />
         </div>
+
+        {!isBattery && (
+          <Select value={service} onValueChange={pickService}>
+            <SelectTrigger
+              data-testid="quick-add-service"
+              className="rounded-none border-zinc-300 h-11 text-sm"
+            >
+              <SelectValue placeholder="Service (sets starting price)" />
+            </SelectTrigger>
+            <SelectContent>
+              {services.map((s) => (
+                <SelectItem key={s.id || s.name} value={s.name}>
+                  {s.name} · ${s.price}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
 
         <div className="relative">
           <DollarSign className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />

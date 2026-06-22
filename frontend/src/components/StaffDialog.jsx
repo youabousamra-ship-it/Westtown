@@ -28,7 +28,7 @@ export default function StaffDialog({ currentUserId }) {
   const onPhone = (val) => {
     setPhone(val);
     const digits = val.replace(/\D/g, "");
-    if (digits.length >= 4) setPin(digits.slice(-4)); // PIN = last 4 of cell
+    setPin(digits.length >= 4 ? digits.slice(-4) : ""); // PIN = last 4 of cell
   };
 
   const add = async (e) => {

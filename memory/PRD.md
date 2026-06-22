@@ -48,9 +48,24 @@ A digital replacement for Flint Towing's paper cash sheet. Dispatchers log each 
 - Rebranded to Westtown Towing with address/phone on login.
 - Tested: 25/25 backend, 13/13 frontend flows pass.
 
+## Iteration 4 (2026-06-22) — payday report + driver charges
+- One-click Payday report per driver (date range): cash owed vs turned in + equipment & damage charges + Net Owed, with CSV export.
+- Charge a Driver dialog for equipment (Jump Box, Lockout Kit, Jack, Four-Way, Uniforms, Chains, Straps, Bridle) and damages; equipment presets manageable with prices.
+- Tested: 100% backend + frontend.
+
+## Iteration 5 (2026-06-22) — owner PINs, approvals, balances, payouts
+- Owner PINs changed to 9298 / 2626 (old 9409/3110 retired on startup).
+- Dispatcher self-register now requires OWNER APPROVAL (pending status; cannot log in until approved).
+- Owner-only Driver Bills/Balances: running balance (equipment+damages+loans − payments); record Friday payments to subtract or add charges. Payday + Balances are owner-only.
+- Cash Payout button: employee loan (adds to driver balance), supplies, or other; "Cash Paid Out" panel with delete.
+- Tested: 100% after fixes.
+
+## Iteration 6 (2026-06-22) — easy employee add
+- Staff dialog captures Name + Cell phone; PIN auto-fills from the last 4 digits of the phone (editable). Phone shown in staff list. Payday endpoint tightened to owner-only.
+- Tested: 64/64 backend pytest, frontend critical flows 100%.
+
 ## Backlog / Next
 - P1: Driver login so drivers mark their own calls (deferred per owner).
-- P1: Per-driver payday report (date range) with CSV export.
+- P2: Login currently treats any unknown PIN as register — consider distinguishing.
 - P2: Role-gated owner reports / weekly & monthly rollups.
-- P2: Validate allowed status values on PATCH; surface service-price overwrite in UI.
-- P2: Standardize on one token mechanism; secure cookies in production.
+- P2: Split server.py into routers (>800 lines); secure cookies in production.

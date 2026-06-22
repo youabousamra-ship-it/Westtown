@@ -1,72 +1,322 @@
-from fastapi import FastAPI, APIRouter
 from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-import os
-import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
-import uuid
-from datetime import datetime, timezone
-
+import os
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
+
+from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends
+from starlette.middleware.cors import CORSMiddleware
+from motor.motor_asyncio import AsyncIOMotorClient
+from bson import ObjectId
+from pydantic import BaseModel, Field, EmailStr
+from typing import List, Optional
+from datetime import datetime, timezone, timedelta
+import logging
+import uuid
+import bcrypt
+import jwt
+import secrets
 
 # MongoDB connection
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
-app = FastAPI()
+JWT_ALGORITHM = "HS256"
+DEFAULT_PROVIDERS = [
+    "AAA over mileage", "Regular cash call", "Allstate", "Progressive",
+    "Urgently", "Towbooks", "Safer Road Rescue", "QSR",
+]
 
-# Create a router with the /api prefix
+app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+# ---------- Auth helpers ----------
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+def verify_password(plain: str, hashed: str) -> bool:
+    return bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
 
-# Include the router in the main app
+def get_jwt_secret() -> str:
+    return os.environ["JWT_SECRET"]
+
+
+def create_access_token(user_id: str, email: str) -> str:
+    payload = {"sub": user_id, "email": email,
+               "exp": datetime.now(timezone.utc) + timedelta(days=7), "type": "access"}
+    return jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
+
+
+async def get_current_user(request: Request) -> dict:
+    token = request.cookies.get("access_token")
+    if not token:
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header.startswith("Bearer "):
+            token = auth_header[7:]
+    if not token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    try:
+        payload = jwt.decode(token, get_jwt_secret(), algorithms=[JWT_ALGORITHM])
+        if payload.get("type") != "access":
+            raise HTTPException(status_code=401, detail="Invalid token type")
+        user = await db.users.find_one({"_id": ObjectId(payload["sub"])})
+        if not user:
+            raise HTTPException(status_code=401, detail="User not found")
+        user["id"] = str(user["_id"])
+        user.pop("_id", None)
+        user.pop("password_hash", None)
+        return user
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token expired")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+
+def set_auth_cookie(response: Response, token: str):
+    response.set_cookie(key="access_token", value=token, httponly=True,
+                        secure=False, samesite="lax", max_age=604800, path="/")
+
+
+# ---------- Models ----------
+class RegisterInput(BaseModel):
+    email: EmailStr
+    password: str
+    name: str
+
+
+class LoginInput(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class EntryCreate(BaseModel):
+    date: str
+    shift: str  # day | evening | night
+    entry_type: str = "cash_call"  # cash_call | battery
+    driver_name: str
+    amount: float = 0.0
+    customer_phone: Optional[str] = ""
+    provider: Optional[str] = ""
+
+
+class EntryUpdate(BaseModel):
+    driver_name: Optional[str] = None
+    amount: Optional[float] = None
+    customer_phone: Optional[str] = None
+    provider: Optional[str] = None
+    entry_type: Optional[str] = None
+    shift: Optional[str] = None
+    payment_method: Optional[str] = None  # cash | card | check
+    status: Optional[str] = None  # open | paid | canceled
+    turned_in: Optional[bool] = None
+
+
+class ProviderCreate(BaseModel):
+    name: str
+
+
+def clean_entry(doc: dict) -> dict:
+    doc.pop("_id", None)
+    return doc
+
+
+# ---------- Auth routes ----------
+@api_router.post("/auth/register")
+async def register(input: RegisterInput, response: Response):
+    email = input.email.lower()
+    if await db.users.find_one({"email": email}):
+        raise HTTPException(status_code=400, detail="Email already registered")
+    doc = {"email": email, "password_hash": hash_password(input.password),
+           "name": input.name, "role": "dispatcher", "created_at": datetime.now(timezone.utc).isoformat()}
+    result = await db.users.insert_one(doc)
+    uid = str(result.inserted_id)
+    token = create_access_token(uid, email)
+    set_auth_cookie(response, token)
+    return {"access_token": token, "user": {"id": uid, "email": email, "name": input.name, "role": "dispatcher"}}
+
+
+@api_router.post("/auth/login")
+async def login(input: LoginInput, response: Response):
+    email = input.email.lower()
+    user = await db.users.find_one({"email": email})
+    if not user or not verify_password(input.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    uid = str(user["_id"])
+    token = create_access_token(uid, email)
+    set_auth_cookie(response, token)
+    return {"access_token": token,
+            "user": {"id": uid, "email": email, "name": user.get("name"), "role": user.get("role", "dispatcher")}}
+
+
+@api_router.post("/auth/logout")
+async def logout(response: Response, user: dict = Depends(get_current_user)):
+    response.delete_cookie("access_token", path="/")
+    return {"ok": True}
+
+
+@api_router.get("/auth/me")
+async def me(user: dict = Depends(get_current_user)):
+    return user
+
+
+# ---------- Provider routes ----------
+@api_router.get("/providers")
+async def list_providers(user: dict = Depends(get_current_user)):
+    items = await db.providers.find({}, {"_id": 0}).sort("name", 1).to_list(500)
+    return items
+
+
+@api_router.post("/providers")
+async def add_provider(input: ProviderCreate, user: dict = Depends(get_current_user)):
+    name = input.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Name required")
+    existing = await db.providers.find_one({"name": name})
+    if existing:
+        return clean_entry(existing)
+    doc = {"id": str(uuid.uuid4()), "name": name}
+    await db.providers.insert_one(dict(doc))
+    return doc
+
+
+@api_router.delete("/providers/{provider_id}")
+async def delete_provider(provider_id: str, user: dict = Depends(get_current_user)):
+    await db.providers.delete_one({"id": provider_id})
+    return {"ok": True}
+
+
+# ---------- Entry routes ----------
+@api_router.get("/entries")
+async def list_entries(date: str, shift: Optional[str] = None, user: dict = Depends(get_current_user)):
+    query = {"date": date}
+    if shift and shift != "all":
+        query["shift"] = shift
+    items = await db.entries.find(query, {"_id": 0}).sort("created_at", 1).to_list(2000)
+    return items
+
+
+@api_router.post("/entries")
+async def create_entry(input: EntryCreate, user: dict = Depends(get_current_user)):
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {
+        "id": str(uuid.uuid4()),
+        "date": input.date,
+        "shift": input.shift,
+        "entry_type": input.entry_type,
+        "driver_name": input.driver_name.strip(),
+        "amount": float(input.amount or 0),
+        "customer_phone": (input.customer_phone or "").strip(),
+        "provider": (input.provider or "").strip(),
+        "payment_method": None,
+        "status": "open",
+        "turned_in": False,
+        "created_by": user.get("name"),
+        "created_at": now,
+        "updated_at": now,
+    }
+    await db.entries.insert_one(dict(doc))
+    return doc
+
+
+@api_router.patch("/entries/{entry_id}")
+async def update_entry(entry_id: str, input: EntryUpdate, user: dict = Depends(get_current_user)):
+    entry = await db.entries.find_one({"id": entry_id})
+    if not entry:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    updates = {k: v for k, v in input.model_dump().items() if v is not None}
+
+    if "payment_method" in updates:
+        updates["status"] = "paid"
+        if updates["payment_method"] != "cash":
+            updates["turned_in"] = False
+    if updates.get("status") == "canceled":
+        updates["payment_method"] = None
+        updates["turned_in"] = False
+    if updates.get("status") == "open":
+        updates["payment_method"] = None
+        updates["turned_in"] = False
+    if "driver_name" in updates:
+        updates["driver_name"] = updates["driver_name"].strip()
+
+    updates["updated_at"] = datetime.now(timezone.utc).isoformat()
+    await db.entries.update_one({"id": entry_id}, {"$set": updates})
+    updated = await db.entries.find_one({"id": entry_id}, {"_id": 0})
+    return updated
+
+
+@api_router.delete("/entries/{entry_id}")
+async def delete_entry(entry_id: str, user: dict = Depends(get_current_user)):
+    await db.entries.delete_one({"id": entry_id})
+    return {"ok": True}
+
+
+# ---------- Summary ----------
+@api_router.get("/summary")
+async def summary(date: str, shift: Optional[str] = None, user: dict = Depends(get_current_user)):
+    query = {"date": date}
+    if shift and shift != "all":
+        query["shift"] = shift
+    entries = await db.entries.find(query, {"_id": 0}).to_list(5000)
+
+    totals = {
+        "total_sales": 0.0, "cash_total": 0.0, "card_total": 0.0, "check_total": 0.0,
+        "battery_total": 0.0, "cash_call_total": 0.0,
+        "unmarked_count": 0, "canceled_count": 0, "owed_total": 0.0, "turned_in_total": 0.0,
+    }
+    drivers = {}
+    providers = {}
+
+    for e in entries:
+        amt = float(e.get("amount") or 0)
+        status = e.get("status")
+        pm = e.get("payment_method")
+        drv = e.get("driver_name") or "Unknown"
+        d = drivers.setdefault(drv, {"driver_name": drv, "sales": 0.0, "owes": 0.0,
+                                     "turned_in": 0.0, "battery": 0.0})
+
+        if status == "open":
+            totals["unmarked_count"] += 1
+        if status == "canceled":
+            totals["canceled_count"] += 1
+            continue
+
+        totals["total_sales"] += amt
+        d["sales"] += amt
+        if e.get("entry_type") == "battery":
+            totals["battery_total"] += amt
+            d["battery"] += amt
+        else:
+            totals["cash_call_total"] += amt
+            prov = e.get("provider") or "Other"
+            providers[prov] = providers.get(prov, 0.0) + amt
+
+        if pm == "cash":
+            totals["cash_total"] += amt
+            if e.get("turned_in"):
+                totals["turned_in_total"] += amt
+                d["turned_in"] += amt
+            else:
+                totals["owed_total"] += amt
+                d["owes"] += amt
+        elif pm == "card":
+            totals["card_total"] += amt
+        elif pm == "check":
+            totals["check_total"] += amt
+
+    driver_list = sorted(drivers.values(), key=lambda x: x["owes"], reverse=True)
+    provider_list = [{"provider": k, "total": v} for k, v in
+                     sorted(providers.items(), key=lambda x: x[1], reverse=True)]
+    return {"totals": totals, "drivers": driver_list, "providers": provider_list}
+
+
 app.include_router(api_router)
 
 app.add_middleware(
@@ -77,12 +327,29 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+
+@app.on_event("startup")
+async def startup():
+    await db.users.create_index("email", unique=True)
+    await db.entries.create_index([("date", 1), ("shift", 1)])
+    await db.providers.create_index("name", unique=True)
+
+    admin_email = os.environ.get("ADMIN_EMAIL", "admin@flinttowing.com")
+    admin_password = os.environ.get("ADMIN_PASSWORD", "admin123")
+    existing = await db.users.find_one({"email": admin_email})
+    if existing is None:
+        await db.users.insert_one({
+            "email": admin_email, "password_hash": hash_password(admin_password),
+            "name": "Office Admin", "role": "admin",
+            "created_at": datetime.now(timezone.utc).isoformat()})
+    elif not verify_password(admin_password, existing["password_hash"]):
+        await db.users.update_one({"email": admin_email},
+                                  {"$set": {"password_hash": hash_password(admin_password)}})
+
+    if await db.providers.count_documents({}) == 0:
+        await db.providers.insert_many(
+            [{"id": str(uuid.uuid4()), "name": n} for n in DEFAULT_PROVIDERS])
+
 
 @app.on_event("shutdown")
 async def shutdown_db_client():

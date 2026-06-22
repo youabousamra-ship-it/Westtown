@@ -1,0 +1,250 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, formatApiErrorDetail } from "@/lib/apiClient";
+import { useAuth } from "@/context/AuthContext";
+import { SHIFTS, currentShiftKey, todayStr, prettyDate } from "@/lib/shifts";
+import QuickAdd from "@/components/QuickAdd";
+import EntriesTable from "@/components/EntriesTable";
+import SummaryPanel from "@/components/SummaryPanel";
+import ProvidersDialog from "@/components/ProvidersDialog";
+import { toast } from "sonner";
+import {
+  Truck,
+  LogOut,
+  ChevronLeft,
+  ChevronRight,
+  AlertTriangle,
+  CalendarDays,
+} from "lucide-react";
+
+export default function Dashboard() {
+  const { user, logout } = useAuth();
+  const [date, setDate] = useState(todayStr());
+  const [shift, setShift] = useState(currentShiftKey());
+  const [entries, setEntries] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [providers, setProviders] = useState([]);
+
+  const load = useCallback(async () => {
+    try {
+      const params = { date, shift };
+      const [e, s] = await Promise.all([
+        api.get("/entries", { params }),
+        api.get("/summary", { params }),
+      ]);
+      setEntries(e.data);
+      setSummary(s.data);
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Failed to load");
+    }
+  }, [date, shift]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    api.get("/providers").then((r) => setProviders(r.data)).catch(() => {});
+  }, []);
+
+  const addEntry = async (payload) => {
+    try {
+      await api.post("/entries", { ...payload, date, shift });
+      toast.success("Call logged");
+      load();
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Failed");
+    }
+  };
+
+  const markEntry = async (id, updates) => {
+    try {
+      await api.patch(`/entries/${id}`, updates);
+      load();
+    } catch (err) {
+      toast.error("Update failed");
+    }
+  };
+
+  const deleteEntry = async (id) => {
+    try {
+      await api.delete(`/entries/${id}`);
+      load();
+    } catch (err) {
+      toast.error("Delete failed");
+    }
+  };
+
+  const addProvider = async (name) => {
+    const r = await api.post("/providers", { name });
+    setProviders((p) =>
+      p.find((x) => x.name === r.data.name) ? p : [...p, r.data].sort((a, b) => a.name.localeCompare(b.name))
+    );
+  };
+
+  const deleteProvider = async (id) => {
+    await api.delete(`/providers/${id}`);
+    setProviders((p) => p.filter((x) => x.id !== id));
+  };
+
+  const shiftDate = (days) => {
+    const [y, m, d] = date.split("-").map(Number);
+    const dt = new Date(y, m - 1, d + days);
+    setDate(
+      `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(
+        dt.getDate()
+      ).padStart(2, "0")}`
+    );
+  };
+
+  const unmarked = summary?.totals?.unmarked_count || 0;
+  const isToday = date === todayStr();
+
+  return (
+    <div className="min-h-screen bg-zinc-50">
+      {/* Header */}
+      <header className="bg-zinc-900 text-white sticky top-0 z-30">
+        <div className="px-4 md:px-6 py-3 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 bg-amber-400 text-zinc-900 flex items-center justify-center">
+              <Truck className="h-5 w-5" strokeWidth={2.5} />
+            </div>
+            <div>
+              <div className="font-display font-black text-base tracking-tight leading-none">
+                FLINT TOWING
+              </div>
+              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-amber-400">
+                Cash Sheet
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="hidden sm:block text-sm text-zinc-300">
+              {user?.name} <span className="text-zinc-500">· {user?.role}</span>
+            </span>
+            <button
+              data-testid="logout-btn"
+              onClick={logout}
+              className="inline-flex items-center gap-1.5 border border-zinc-700 px-3 py-1.5 text-xs font-bold uppercase tracking-wide hover:bg-zinc-800 transition-colors"
+            >
+              <LogOut className="h-3.5 w-3.5" /> Out
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Controls bar */}
+      <div className="bg-white border-b border-zinc-200">
+        <div className="px-4 md:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          {/* Date nav */}
+          <div className="flex items-center gap-2">
+            <button
+              data-testid="prev-day"
+              onClick={() => shiftDate(-1)}
+              className="border border-zinc-300 p-2 hover:bg-zinc-50 transition-colors"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <div className="flex items-center gap-2 border border-zinc-300 px-3 py-2">
+              <CalendarDays className="h-4 w-4 text-zinc-500" />
+              <input
+                data-testid="date-input"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="text-sm font-mono bg-transparent focus:outline-none"
+              />
+            </div>
+            <button
+              data-testid="next-day"
+              onClick={() => shiftDate(1)}
+              className="border border-zinc-300 p-2 hover:bg-zinc-50 transition-colors"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+            {!isToday && (
+              <button
+                data-testid="today-btn"
+                onClick={() => setDate(todayStr())}
+                className="text-xs font-bold uppercase tracking-wide text-amber-600 hover:text-amber-700 px-2"
+              >
+                Today
+              </button>
+            )}
+            <span className="hidden md:block text-sm text-zinc-500 ml-1">{prettyDate(date)}</span>
+          </div>
+
+          {/* Shift tabs */}
+          <div className="flex items-center gap-2">
+            <div className="flex border border-zinc-300">
+              <button
+                data-testid="shift-all"
+                onClick={() => setShift("all")}
+                className={`px-3 py-2 text-xs font-bold uppercase tracking-wide transition-colors ${
+                  shift === "all" ? "bg-zinc-900 text-white" : "bg-white text-zinc-600 hover:bg-zinc-50"
+                }`}
+              >
+                Full Day
+              </button>
+              {SHIFTS.map((s) => (
+                <button
+                  key={s.key}
+                  data-testid={`shift-${s.key}`}
+                  onClick={() => setShift(s.key)}
+                  className={`px-3 py-2 text-xs font-bold uppercase tracking-wide border-l border-zinc-300 transition-colors ${
+                    shift === s.key ? "bg-zinc-900 text-white" : "bg-white text-zinc-600 hover:bg-zinc-50"
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            <ProvidersDialog
+              providers={providers}
+              onAdd={addProvider}
+              onDelete={deleteProvider}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Unmarked banner */}
+      {unmarked > 0 && (
+        <div
+          data-testid="unmarked-banner"
+          className="bg-red-600 text-white px-4 md:px-6 py-3 flex items-center gap-3"
+        >
+          <AlertTriangle className="h-5 w-5 shrink-0 animate-pulse" />
+          <span className="font-display font-bold text-sm md:text-base">
+            {unmarked} call{unmarked > 1 ? "s" : ""} still UNMARKED — tap Cash / Card / Check /
+            Canceled before shift change so drivers get paid right.
+          </span>
+        </div>
+      )}
+
+      {/* Main grid */}
+      <main className="px-4 md:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <aside className="lg:col-span-3 flex flex-col gap-6">
+          <QuickAdd providers={providers} onAdd={addEntry} />
+          <div className="hidden lg:block">
+            <SummaryPanel summary={summary} />
+          </div>
+        </aside>
+
+        <section className="lg:col-span-9 flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display font-bold text-lg tracking-tight text-zinc-900">
+              {shift === "all" ? "Full Day Sheet" : SHIFTS.find((s) => s.key === shift)?.full}
+            </h2>
+            <span className="text-sm text-zinc-500 font-mono">
+              {entries.length} entr{entries.length === 1 ? "y" : "ies"}
+            </span>
+          </div>
+          <EntriesTable entries={entries} onMark={markEntry} onDelete={deleteEntry} />
+          <div className="lg:hidden">
+            <SummaryPanel summary={summary} />
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}

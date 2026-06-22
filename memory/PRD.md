@@ -64,8 +64,14 @@ A digital replacement for Flint Towing's paper cash sheet. Dispatchers log each 
 - Staff dialog captures Name + Cell phone; PIN auto-fills from the last 4 digits of the phone (editable). Phone shown in staff list. Payday endpoint tightened to owner-only.
 - Tested: 64/64 backend pytest, frontend critical flows 100%.
 
+## Iteration 7 (2026-06-22) — employee directory & profiles
+- Owner-only "Employees" directory: list of staff with phone, role, current bill balance and call count.
+- Tap a name -> profile: click-to-call phone, Bill Balance, Lifetime Sales, Cash Not Turned In, bill ledger, and full cash-call history.
+- Backend: GET /api/employees, GET /api/employees/profile (owner-only); balances refactored into shared helper.
+- Tested: 69/69 backend pytest, frontend flows 100%.
+
 ## Backlog / Next
 - P1: Driver login so drivers mark their own calls (deferred per owner).
 - P2: Login currently treats any unknown PIN as register — consider distinguishing.
-- P2: Role-gated owner reports / weekly & monthly rollups.
+- P2: Weekly/monthly owner rollup reports.
 - P2: Split server.py into routers (>800 lines); secure cookies in production.

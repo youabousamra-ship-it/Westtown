@@ -15,6 +15,7 @@ export default function StaffDialog({ currentUserId }) {
   const [open, setOpen] = useState(false);
   const [staff, setStaff] = useState([]);
   const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
   const [pin, setPin] = useState("");
   const [role, setRole] = useState("dispatcher");
 
@@ -24,13 +25,20 @@ export default function StaffDialog({ currentUserId }) {
     if (open) load();
   }, [open]);
 
+  const onPhone = (val) => {
+    setPhone(val);
+    const digits = val.replace(/\D/g, "");
+    if (digits.length >= 4) setPin(digits.slice(-4)); // PIN = last 4 of cell
+  };
+
   const add = async (e) => {
     e.preventDefault();
     if (!name.trim() || pin.length !== 4) return;
     try {
-      await api.post("/staff", { name: name.trim(), pin, role });
+      await api.post("/staff", { name: name.trim(), phone: phone.trim(), pin, role });
       toast.success(`${name.trim()} added`);
       setName("");
+      setPhone("");
       setPin("");
       setRole("dispatcher");
       load();
@@ -78,39 +86,59 @@ export default function StaffDialog({ currentUserId }) {
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={add} className="grid grid-cols-12 gap-2">
-          <input
-            data-testid="staff-name-input"
-            className="col-span-5 bg-white border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
-            placeholder="Name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <input
-            data-testid="staff-pin-input"
-            className="col-span-3 bg-white border border-zinc-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-zinc-900"
-            placeholder="PIN"
-            inputMode="numeric"
-            maxLength={4}
-            value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-          />
-          <select
-            data-testid="staff-role-select"
-            className="col-span-2 bg-white border border-zinc-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-          >
-            <option value="dispatcher">Disp.</option>
-            <option value="owner">Owner</option>
-          </select>
-          <button
-            data-testid="add-staff-btn"
-            type="submit"
-            className="col-span-2 bg-zinc-900 text-white flex items-center justify-center hover:bg-zinc-800 transition-colors"
-          >
-            <Plus className="h-4 w-4" />
-          </button>
+        <form onSubmit={add} className="space-y-2 bg-zinc-50 border border-zinc-200 p-3">
+          <div className="text-[10px] font-bold uppercase tracking-wide text-zinc-500">
+            Add employee
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              data-testid="staff-name-input"
+              className="bg-white border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
+              placeholder="Name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <input
+              data-testid="staff-phone-input"
+              type="tel"
+              className="bg-white border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
+              placeholder="Cell phone"
+              value={phone}
+              onChange={(e) => onPhone(e.target.value)}
+            />
+          </div>
+          <div className="grid grid-cols-12 gap-2">
+            <div className="col-span-4">
+              <input
+                data-testid="staff-pin-input"
+                className="w-full bg-white border border-zinc-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-zinc-900"
+                placeholder="PIN"
+                inputMode="numeric"
+                maxLength={4}
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+              />
+            </div>
+            <select
+              data-testid="staff-role-select"
+              className="col-span-4 bg-white border border-zinc-300 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+            >
+              <option value="dispatcher">Dispatcher</option>
+              <option value="owner">Owner</option>
+            </select>
+            <button
+              data-testid="add-staff-btn"
+              type="submit"
+              className="col-span-4 bg-zinc-900 text-white flex items-center justify-center gap-1 text-sm font-bold uppercase tracking-wide hover:bg-zinc-800 transition-colors"
+            >
+              <Plus className="h-4 w-4" /> Add
+            </button>
+          </div>
+          <p className="text-[11px] text-zinc-400">
+            PIN auto-fills from the last 4 digits of the cell phone. Change it if you like.
+          </p>
         </form>
 
         {pending.length > 0 && (
@@ -155,6 +183,9 @@ export default function StaffDialog({ currentUserId }) {
                   <User className="h-4 w-4 text-zinc-400" />
                 )}
                 <span className="text-sm text-zinc-800">{s.name}</span>
+                {s.phone && (
+                  <span className="text-[11px] text-zinc-400 font-mono">{s.phone}</span>
+                )}
                 <span className="text-[10px] font-bold uppercase tracking-wide text-zinc-400">
                   {s.role}
                 </span>

@@ -59,6 +59,11 @@ def validate_pin(pin: str):
         raise HTTPException(status_code=400, detail="PIN must be exactly 4 digits")
 
 
+def pin_from_phone(phone: str) -> str:
+    digits = "".join(ch for ch in (phone or "") if ch.isdigit())
+    return digits[-4:] if len(digits) >= 4 else ""
+
+
 async def find_user_by_pin(pin: str):
     async for u in db.users.find({}):
         if u.get("pin_hash") and verify_pin(pin, u["pin_hash"]):
@@ -110,6 +115,7 @@ def set_auth_cookie(response: Response, token: str):
 class RegisterInput(BaseModel):
     name: str
     pin: str
+    phone: Optional[str] = ""
 
 
 class LoginInput(BaseModel):
@@ -118,13 +124,15 @@ class LoginInput(BaseModel):
 
 class StaffCreate(BaseModel):
     name: str
-    pin: str
+    pin: Optional[str] = ""
+    phone: Optional[str] = ""
     role: str = "dispatcher"
 
 
 class StaffUpdate(BaseModel):
     name: Optional[str] = None
     pin: Optional[str] = None
+    phone: Optional[str] = None
     role: Optional[str] = None
     status: Optional[str] = None
 
@@ -208,7 +216,8 @@ async def register(input: RegisterInput):
         raise HTTPException(status_code=400, detail="Name is required")
     if await find_user_by_pin(pin):
         raise HTTPException(status_code=400, detail="That PIN is already in use. Try different 4 digits.")
-    doc = {"pin_hash": hash_pin(pin), "name": input.name.strip(), "role": "dispatcher",
+    doc = {"pin_hash": hash_pin(pin), "name": input.name.strip(),
+           "phone": (input.phone or "").strip(), "role": "dispatcher",
            "status": "pending", "created_at": datetime.now(timezone.utc).isoformat()}
     await db.users.insert_one(doc)
     return {"pending": True,
@@ -241,22 +250,24 @@ async def require_owner(user: dict = Depends(get_current_user)) -> dict:
 async def list_staff(user: dict = Depends(require_owner)):
     users = await db.users.find({}).sort("name", 1).to_list(500)
     return [{"id": str(u["_id"]), "name": u.get("name"), "role": u.get("role"),
-             "status": u.get("status", "active")} for u in users]
+             "phone": u.get("phone", ""), "status": u.get("status", "active")} for u in users]
 
 
 @api_router.post("/staff")
 async def create_staff(input: StaffCreate, user: dict = Depends(require_owner)):
-    pin = input.pin.strip()
+    phone = (input.phone or "").strip()
+    pin = (input.pin or "").strip() or pin_from_phone(phone)
     validate_pin(pin)
     if not input.name.strip():
         raise HTTPException(status_code=400, detail="Name is required")
     if await find_user_by_pin(pin):
         raise HTTPException(status_code=400, detail="That PIN is already in use.")
     role = input.role if input.role in ("owner", "dispatcher") else "dispatcher"
-    doc = {"pin_hash": hash_pin(pin), "name": input.name.strip(), "role": role,
+    doc = {"pin_hash": hash_pin(pin), "name": input.name.strip(), "phone": phone, "role": role,
            "status": "active", "created_at": datetime.now(timezone.utc).isoformat()}
     result = await db.users.insert_one(doc)
-    return {"id": str(result.inserted_id), "name": input.name.strip(), "role": role, "status": "active"}
+    return {"id": str(result.inserted_id), "name": input.name.strip(), "phone": phone,
+            "role": role, "status": "active"}
 
 
 @api_router.patch("/staff/{staff_id}")
@@ -264,6 +275,8 @@ async def update_staff(staff_id: str, input: StaffUpdate, user: dict = Depends(r
     updates = {}
     if input.name is not None and input.name.strip():
         updates["name"] = input.name.strip()
+    if input.phone is not None:
+        updates["phone"] = input.phone.strip()
     if input.role in ("owner", "dispatcher"):
         updates["role"] = input.role
     if input.status in ("active", "pending"):
@@ -283,7 +296,7 @@ async def update_staff(staff_id: str, input: StaffUpdate, user: dict = Depends(r
         await db.users.update_one({"_id": ObjectId(staff_id)}, {"$set": updates})
     u = await db.users.find_one({"_id": ObjectId(staff_id)})
     return {"id": str(u["_id"]), "name": u.get("name"), "role": u.get("role"),
-            "status": u.get("status", "active")}
+            "phone": u.get("phone", ""), "status": u.get("status", "active")}
 
 
 @api_router.delete("/staff/{staff_id}")
@@ -467,7 +480,7 @@ async def settle_charges(driver: str, date_from: Optional[str] = None, date_to: 
 
 # ---------- Payday report ----------
 @api_router.get("/payday")
-async def payday(date_from: str, date_to: str, user: dict = Depends(get_current_user)):
+async def payday(date_from: str, date_to: str, user: dict = Depends(require_owner)):
     ent_q = {"date": {"$gte": date_from, "$lte": date_to}}
     entries = await db.entries.find(ent_q, {"_id": 0}).to_list(10000)
     chg_q = {"date": {"$gte": date_from, "$lte": date_to}, "status": "open"}

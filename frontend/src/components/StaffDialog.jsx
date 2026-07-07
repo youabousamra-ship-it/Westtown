@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { Users, Plus, Trash2, ShieldCheck, User, Check } from "lucide-react";
 import { toast } from "sonner";
+import { logError } from "@/lib/logger";
 
 export default function StaffDialog({ currentUserId }) {
   const [open, setOpen] = useState(false);
@@ -24,7 +25,7 @@ export default function StaffDialog({ currentUserId }) {
       api
         .get("/staff")
         .then((r) => setStaff(r.data))
-        .catch((e) => console.error("Failed to load staff:", e)),
+        .catch((e) => logError("Failed to load staff:", e)),
     []
   );
 

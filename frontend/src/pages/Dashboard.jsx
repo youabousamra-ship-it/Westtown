@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, formatApiErrorDetail } from "@/lib/apiClient";
+import { logError } from "@/lib/logger";
 import { useAuth } from "@/context/AuthContext";
 import { SHIFTS, currentShiftKey, todayStr, prettyDate } from "@/lib/shifts";
 import CallWizard from "@/components/CallWizard";
@@ -66,12 +67,12 @@ export default function Dashboard() {
   }, [load]);
 
   useEffect(() => {
-    api.get("/providers").then((r) => setProviders(r.data)).catch((e) => console.error("providers", e));
-    api.get("/services").then((r) => setServices(r.data)).catch((e) => console.error("services", e));
-    api.get("/equipment").then((r) => setEquipment(r.data)).catch((e) => console.error("equipment", e));
-    api.get("/driver-names").then((r) => setDriverNames(r.data)).catch((e) => console.error("driver-names", e));
+    api.get("/providers").then((r) => setProviders(r.data)).catch((e) => logError("providers", e));
+    api.get("/services").then((r) => setServices(r.data)).catch((e) => logError("services", e));
+    api.get("/equipment").then((r) => setEquipment(r.data)).catch((e) => logError("equipment", e));
+    api.get("/driver-names").then((r) => setDriverNames(r.data)).catch((e) => logError("driver-names", e));
     if ("Notification" in window && Notification.permission === "default") {
-      Notification.requestPermission().catch((e) => console.error("notif perm", e));
+      Notification.requestPermission().catch((e) => logError("notif perm", e));
     }
   }, []);
 
@@ -96,7 +97,7 @@ export default function Dashboard() {
             });
           }
         } catch (e) {
-          console.error("Notification failed:", e);
+          logError("Notification failed:", e);
         }
       }
     }, REMINDER_MS);

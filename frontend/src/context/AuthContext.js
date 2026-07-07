@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { api, formatApiErrorDetail } from "@/lib/apiClient";
+import { logError } from "@/lib/logger";
 
 const AuthContext = createContext(null);
 
@@ -45,7 +46,7 @@ export function AuthProvider({ children }) {
     try {
       await api.post("/auth/logout");
     } catch (e) {
-      console.error("Logout request failed:", e);
+      logError("Logout request failed:", e);
     }
     setUser(false);
   };

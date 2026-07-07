@@ -660,6 +660,13 @@ async def employee_profile(name: str, user: dict = Depends(require_owner)):
 
 
 # ---------- Cash payouts from the drawer ----------
+@api_router.get("/driver-names")
+async def driver_names(user: dict = Depends(get_current_user)):
+    names = set(await db.entries.distinct("driver_name"))
+    names |= set(await db.charges.distinct("driver_name"))
+    return sorted(n for n in names if n)
+
+
 @api_router.get("/payouts")
 async def list_payouts(date: str, shift: Optional[str] = None, user: dict = Depends(get_current_user)):
     query = {"date": date}

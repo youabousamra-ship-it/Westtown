@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, formatApiErrorDetail } from "@/lib/apiClient";
 import { useAuth } from "@/context/AuthContext";
 import { SHIFTS, currentShiftKey, todayStr, prettyDate } from "@/lib/shifts";
-import QuickAdd from "@/components/QuickAdd";
+import CallWizard from "@/components/CallWizard";
 import EntriesTable from "@/components/EntriesTable";
 import SummaryPanel from "@/components/SummaryPanel";
 import ProvidersDialog from "@/components/ProvidersDialog";
@@ -25,6 +25,8 @@ import {
   AlertTriangle,
   CalendarDays,
   BellRing,
+  Phone,
+  BatteryCharging,
 } from "lucide-react";
 
 const REMINDER_MS = 30 * 60 * 1000; // 30 minutes
@@ -39,7 +41,9 @@ export default function Dashboard() {
   const [services, setServices] = useState([]);
   const [equipment, setEquipment] = useState([]);
   const [payouts, setPayouts] = useState([]);
+  const [driverNames, setDriverNames] = useState([]);
   const [reminderOpen, setReminderOpen] = useState(false);
+  const [wizard, setWizard] = useState({ open: false, mode: "cash_call" });
 
   const load = useCallback(async () => {
     try {
@@ -65,6 +69,7 @@ export default function Dashboard() {
     api.get("/providers").then((r) => setProviders(r.data)).catch(() => {});
     api.get("/services").then((r) => setServices(r.data)).catch(() => {});
     api.get("/equipment").then((r) => setEquipment(r.data)).catch(() => {});
+    api.get("/driver-names").then((r) => setDriverNames(r.data)).catch(() => {});
     if ("Notification" in window && Notification.permission === "default") {
       Notification.requestPermission().catch(() => {});
     }
@@ -100,6 +105,23 @@ export default function Dashboard() {
     try {
       await api.post("/entries", { ...payload, date, shift });
       toast.success("Call logged");
+      load();
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Failed");
+    }
+  };
+
+  const createCall = async (payload, paymentMethod) => {
+    try {
+      const shiftVal = shift === "all" ? currentShiftKey() : shift;
+      const { data } = await api.post("/entries", { ...payload, date, shift: shiftVal });
+      if (paymentMethod) {
+        await api.patch(`/entries/${data.id}`, { payment_method: paymentMethod });
+      }
+      if (payload.driver_name && !driverNames.includes(payload.driver_name)) {
+        setDriverNames((n) => [...n, payload.driver_name].sort());
+      }
+      toast.success(paymentMethod ? `Logged — paid ${paymentMethod}` : "Logged — mark payment later");
       load();
     } catch (err) {
       toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Failed");
@@ -330,7 +352,30 @@ export default function Dashboard() {
       {/* Main grid */}
       <main className="px-4 md:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
         <aside className="lg:col-span-3 flex flex-col gap-6">
-          <QuickAdd providers={providers} services={services} onAdd={addEntry} />
+          <div className="bg-white border border-zinc-200 shadow-sm">
+            <div className="bg-zinc-900 text-white px-4 py-3 flex items-center gap-2">
+              <Phone className="h-4 w-4 text-amber-400" />
+              <h3 className="font-display font-bold text-sm uppercase tracking-wide">
+                Phone Rings? Log It
+              </h3>
+            </div>
+            <div className="p-4 grid grid-cols-1 gap-3">
+              <button
+                data-testid="start-cashcall-btn"
+                onClick={() => setWizard({ open: true, mode: "cash_call" })}
+                className="flex items-center justify-center gap-2 bg-amber-400 text-zinc-900 px-4 py-5 text-base font-black uppercase tracking-wide hover:bg-amber-300 transition-colors"
+              >
+                <Phone className="h-5 w-5" /> Cash Call
+              </button>
+              <button
+                data-testid="start-battery-btn"
+                onClick={() => setWizard({ open: true, mode: "battery" })}
+                className="flex items-center justify-center gap-2 border border-zinc-300 px-4 py-3 text-sm font-bold uppercase tracking-wide text-zinc-800 hover:bg-zinc-50 transition-colors"
+              >
+                <BatteryCharging className="h-4 w-4" /> Battery Sale
+              </button>
+            </div>
+          </div>
           <div className="grid grid-cols-1 gap-3">
             <ChargeDialog equipment={equipment} driverSuggestions={driverSuggestions} />
             <PayoutDialog
@@ -367,6 +412,16 @@ export default function Dashboard() {
         onOpenChange={setReminderOpen}
         openEntries={openEntries}
         onMark={markEntry}
+      />
+
+      <CallWizard
+        open={wizard.open}
+        mode={wizard.mode}
+        onClose={() => setWizard({ open: false, mode: wizard.mode })}
+        onCreate={createCall}
+        providers={providers}
+        services={services}
+        driverNames={[...new Set([...driverNames, ...driverSuggestions])].sort()}
       />
     </div>
   );

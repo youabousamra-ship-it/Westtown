@@ -1,0 +1,37 @@
+{
+  "summary": "Iteration 8 verified end-to-end. Backend pytest: 75/75 passing (69 prior + 6 new in test_iteration8.py). New iter8 tests confirm: GET /api/driver-names requires auth (401/403), returns sorted distinct names, reflects new entries and disappearance after deletion; POST /entries + PATCH payment_method=cash/card flow mimicking the wizard works (status flips open->paid; card fee preserved); creating an entry with no payment stays 'open' and unmarked_count increments; battery entry_type flows through summary.battery_total. Frontend Playwright (owner PIN 9298): Dashboard shows 'Phone Rings? Log It' card with data-testid start-cashcall-btn (Cash Call) and start-battery-btn (Battery Sale); old always-visible QuickAdd form gone. Cash Call wizard opens at Step 1 of 7 with wizard-back disabled; typing 'Mike' and wizard-next advances to amount step; wizard-service-fill-Towing fills amount=65 AND selects service; on service step Towing is highlighted (bg-zinc-900 class); wizard-skip moves through service/source/phone/ticket to Step 7 payment showing 'Mike · Towing $65' summary; wizard-pay-card creates entry and closes modal; row appears in table with CARD +4% $2.60 = $67.60. Mark-later: wizard-pay-later on a $50 call yields an UNMARKED red row and the unmarked-banner shows '1 call still UNMARKED'. Driver quick tap: wizard-driver-Mike button appears on driver step after Mike was logged and advances to amount step on click. Back navigation (wizard-back) preserves driver and amount values across steps. Battery wizard: 3 steps (Step 1 of 3, Step 2 of 3 with 'Review' next label, Step 3 payment); finishing with wizard-pay-cash added a Battery Sale $120 row and Battery Sales total = $120. Test data cleaned up (Mike/Alice/BattDriver entries deleted after test).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration8.py",
+    "/app/backend/tests/test_iteration7.py",
+    "/app/backend/tests/test_iteration6.py",
+    "/app/backend/tests/test_iteration5.py",
+    "/app/backend/tests/test_iteration4.py",
+    "/app/backend/tests/test_backend.py",
+    "/app/test_reports/pytest/iter8_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py still ~895 lines — past the 700-line guideline. Split into routers (auth/staff/entries/charges/payouts/reports). Carryover from iter5-7.",
+    "CallWizard.jsx: `services` prop is imported/read from Dashboard but the useMemo/services aren't sorted before rendering — currently relies on backend order. Cosmetic.",
+    "CallWizard.jsx: wizard-driver-<name> testid uses the driver name verbatim; names containing quotes/spaces still work but Playwright/CSS selectors would break for names with brackets or dots. Consider slugging the name for the testid (name kept in inner text).",
+    "CallWizard.jsx: canNext gates only the driver step; empty amount + Next on step 2 is allowed and creates a $0 entry. Not a bug per spec ('type a number AND shows service buttons'), but consider disabling Next when amount<=0 AND no service picked.",
+    "Dashboard.jsx line 46 default `wizard.mode` is 'cash_call' but onClose keeps `mode: wizard.mode`. Fine, but on first mount before the wizard opens the mode string is unused — minor.",
+    "Login.jsx still treats any unknown PIN as registration path (carryover from iter5-7)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration8.py"
+  ],
+  "success_rate": {"backend": "100% (75/75)", "frontend": "100% on iter8 wizard flows"},
+  "test_credentials": "Owner PIN 9298 (Owner 1). PIN keypad testids are pin-key-<digit> and pin-submit (not pin-<digit>).",
+  "seed_data_creation": "Iter8 backend tests created and deleted TEST_Iter8_* entries in the same tests (self-cleaning). Frontend test created Mike (paid card), Mike (unmarked), Alice (opened but escaped), BattDriver (battery cash); Mike/Alice/BattDriver rows were deleted via /api/entries DELETE at end. Towing service ($65) was ensured to exist if absent.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Iteration 8 replaced QuickAdd with CallWizard (frontend-only change plus one new backend endpoint /api/driver-names). Key testids in /app/frontend/src/components/CallWizard.jsx: call-wizard, wizard-driver-input, wizard-driver-<name>, wizard-amount-input, wizard-service-fill-<name>, wizard-service-<name>, wizard-source-<name>, wizard-phone-input, wizard-ticket-input, wizard-pay-cash/card/check, wizard-pay-later, wizard-next, wizard-back, wizard-skip. Dashboard.jsx launchers: start-cashcall-btn (7 steps), start-battery-btn (3 steps). createCall(payload, paymentMethod) POSTs /entries then PATCHes payment_method if provided. Shift is coerced to currentShiftKey() when the sheet filter is 'all'. Old QuickAdd file still exists but is not rendered — no leftover UI in the dashboard. Login testids: pin-key-<digit>, pin-submit, pin-key-back.",
+  "rca of the issue": "N/A — no defects found in iteration 8 scope."
+}

@@ -70,6 +70,13 @@ A digital replacement for Flint Towing's paper cash sheet. Dispatchers log each 
 - Backend: GET /api/employees, GET /api/employees/profile (owner-only); balances refactored into shared helper.
 - Tested: 69/69 backend pytest, frontend flows 100%.
 
+## Iteration 8 (2026-06-22) — guided Call Wizard
+- Replaced the all-at-once Quick Add form with a step-by-step wizard launched by big "Cash Call" / "Battery Sale" buttons.
+- Cash Call steps: Driver → Amount (with service price buttons) → Service → Source → Phone → Ticket → Payment. Driver step offers tap-buttons of known names; optional steps skippable; final step marks Cash/Card/Check or "add unmarked".
+- Battery: shorter Driver → Amount → Payment flow.
+- Backend: GET /api/driver-names powers the name buttons.
+- Tested: 75/75 backend pytest, frontend flows 100%.
+
 ## Backlog / Next
 - P1: Driver login so drivers mark their own calls (deferred per owner).
 - P2: Login currently treats any unknown PIN as register — consider distinguishing.

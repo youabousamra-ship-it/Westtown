@@ -1,0 +1,31 @@
+{
+  "summary": "Iteration 9 focused on the cookie-based auth hardening. Verified end-to-end that the httpOnly access_token cookie flow works via the deployed REACT_APP_BACKEND_URL, that localStorage no longer holds any auth token (only a posthog analytics key remains), that sessions survive a full page reload, that logout truly clears the cookie, and that a fresh visit to '/' after logout stays on the PIN login screen. Also re-ran the dispatcher approval and Cash Call wizard regression flows with the new cookie auth to make sure nothing regressed.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration8.py",
+    "/app/backend/tests/test_iteration7.py",
+    "/app/backend/tests/test_backend.py",
+    "/app/test_reports/pytest/iter8_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "AuthContext: initial `user=null` is used as tri-state (null=checking, false=no auth, obj=authed). Works but a boolean `loading` flag would be clearer and safer if any consumer treats `!user` as 'logged out' before /auth/me resolves. Current App/Routes usage is correct, but flag as maintainability risk.",
+    "backend server.py set_auth_cookie uses `secure=False` and `samesite='lax'`. In production over HTTPS this should be `secure=True`; and if the frontend is ever served from a different origin than /api, `samesite='none'; secure=True` will be required. For same-origin preview it works.",
+    "api client no longer has any interceptor for 401. On 401 the AuthProvider only reacts at initial mount; subsequent 401s during runtime (e.g. cookie expiry after 7 days while the tab is open) won't kick the user back to /login. Consider a response interceptor that setUser(false) on 401.",
+    "server.py still ~895 lines — past the 700-line guideline. Split into routers. Carryover from iter5-8.",
+    "Login.jsx still treats any unknown PIN as registration path (carryover)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (cookie curl flow: login/me/logout all match spec)", "frontend": "100% on all 6 requested scenarios"},
+  "test_credentials": "Owner 9298 (used) / 2626. Registered TEST_Disp6363 (pin 6363), approved, logged in as dispatcher, then deleted via /api/staff DELETE.",
+  "seed_data_creation": "Created and deleted: TEST_Regress cash entry ($65 CASH via Cash Call wizard, then DELETE /api/entries/{id}); TEST_Disp6363 staff (dispatcher, approved, then DELETE /api/staff/{id}). Both cleanups verified with status 200.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Cookie auth is live and works same-origin under REACT_APP_BACKEND_URL. axios instance in /app/frontend/src/lib/apiClient.js has withCredentials:true and no localStorage interceptor. AuthContext.js on mount calls GET /auth/me; login/register/logout call the same endpoints and the server sets/clears the httpOnly `access_token` cookie. Owner-only trigger testids: open-payday-btn, open-balances-btn (Driver Bills), open-directory-btn (Employees), open-staff-btn. Dispatcher registration testids: register-name-input / register-submit / pending-screen / pending-back-to-pin. Approve dispatcher: [data-testid=\"approve-staff-<id>\"]. Backend cookie config uses secure=False + samesite=lax (fine for same-origin preview, will need adjustment for cross-site prod).",
+  "rca of the issue": "N/A — no defects found in iteration 9 scope. Detailed observations: (1) On login, localStorage keys were exactly ['ph_phc_...posthog'] — no ft_token — confirming removal of token storage. (2) Cookies after login include an httpOnly=true, sameSite=Lax `access_token` set by the backend. (3) After reload, PIN keypad was gone and start-cashcall-btn was present -> session persisted. (4) After clicking Out, PIN keypad returned and navigating to / stayed on login (session cleared). (5) Cash Call wizard 7-step flow completed with CASH payment; a TEST_Regress $65 CASH row appeared. (6) Register PIN 6363 -> pending-screen shown; direct dispatcher login while pending -> login-error visible (backend 403); owner Staff dialog showed pending-approvals with approve-staff-<id>; after approval dispatcher logged in and owner-only trigger buttons all had count=0."
+}

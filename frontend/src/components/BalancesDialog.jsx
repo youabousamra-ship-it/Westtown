@@ -178,7 +178,7 @@ export default function BalancesDialog({ driverSuggestions = [] }) {
               {expanded === r.driver_name && (
                 <div className="bg-zinc-50 px-3 py-2 border-t border-zinc-100 divide-y divide-zinc-100">
                   {r.ledger.map((l, i) => (
-                    <div key={i} className="flex items-center justify-between py-1.5 text-xs">
+                    <div key={l.id || `${l.date}-${l.charge_type}-${l.amount}-${i}`} className="flex items-center justify-between py-1.5 text-xs">
                       <span className="text-zinc-600">
                         <span className="font-mono text-zinc-400">{l.date}</span>{" "}
                         <span className="font-bold uppercase">{TYPE_LABEL[l.charge_type] || l.charge_type}</span>{" "}

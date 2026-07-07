@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { api, formatApiErrorDetail } from "@/lib/apiClient";
 
 const AuthContext = createContext(null);
@@ -6,25 +6,17 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null); // null = checking, false = no auth, obj = authed
 
+  // Auth relies on the httpOnly `access_token` cookie set by the server.
   useEffect(() => {
-    const token = localStorage.getItem("ft_token");
-    if (!token) {
-      setUser(false);
-      return;
-    }
     api
       .get("/auth/me")
       .then((res) => setUser(res.data))
-      .catch(() => {
-        localStorage.removeItem("ft_token");
-        setUser(false);
-      });
+      .catch(() => setUser(false));
   }, []);
 
   const login = async (pin) => {
     try {
       const { data } = await api.post("/auth/login", { pin });
-      localStorage.setItem("ft_token", data.access_token);
       setUser(data.user);
       return { ok: true };
     } catch (e) {
@@ -42,7 +34,6 @@ export function AuthProvider({ children }) {
       if (data.pending) {
         return { ok: true, pending: true, message: data.message };
       }
-      localStorage.setItem("ft_token", data.access_token);
       setUser(data.user);
       return { ok: true };
     } catch (e) {
@@ -53,16 +44,15 @@ export function AuthProvider({ children }) {
   const logout = async () => {
     try {
       await api.post("/auth/logout");
-    } catch (e) {}
-    localStorage.removeItem("ft_token");
+    } catch (e) {
+      console.error("Logout request failed:", e);
+    }
     setUser(false);
   };
 
-  return (
-    <AuthContext.Provider value={{ user, login, register, logout }}>
-      {children}
-    </AuthContext.Provider>
-  );
+  const value = useMemo(() => ({ user, login, register, logout }), [user]);
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export const useAuth = () => useContext(AuthContext);

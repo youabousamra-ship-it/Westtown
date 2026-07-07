@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, formatApiErrorDetail } from "@/lib/apiClient";
 import {
   Dialog,
@@ -19,11 +19,18 @@ export default function StaffDialog({ currentUserId }) {
   const [pin, setPin] = useState("");
   const [role, setRole] = useState("dispatcher");
 
-  const load = () => api.get("/staff").then((r) => setStaff(r.data)).catch(() => {});
+  const load = useCallback(
+    () =>
+      api
+        .get("/staff")
+        .then((r) => setStaff(r.data))
+        .catch((e) => console.error("Failed to load staff:", e)),
+    []
+  );
 
   useEffect(() => {
     if (open) load();
-  }, [open]);
+  }, [open, load]);
 
   const onPhone = (val) => {
     setPhone(val);

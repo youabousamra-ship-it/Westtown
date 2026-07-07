@@ -186,7 +186,7 @@ export default function DirectoryDialog() {
                     <div className="text-xs font-bold uppercase tracking-wide text-zinc-500 mb-1">Bill Ledger</div>
                     <div className="border border-zinc-200 max-h-32 overflow-y-auto divide-y divide-zinc-100">
                       {profile.ledger.map((l, i) => (
-                        <div key={i} className="flex items-center justify-between px-3 py-1.5 text-xs">
+                        <div key={l.id || `${l.date}-${l.charge_type}-${l.amount}-${i}`} className="flex items-center justify-between px-3 py-1.5 text-xs">
                           <span className="text-zinc-600">
                             <span className="font-mono text-zinc-400">{l.date}</span>{" "}
                             <span className="font-bold uppercase">{TYPE_LABEL[l.charge_type] || l.charge_type}</span>{" "}

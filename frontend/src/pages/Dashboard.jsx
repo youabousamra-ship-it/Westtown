@@ -66,12 +66,12 @@ export default function Dashboard() {
   }, [load]);
 
   useEffect(() => {
-    api.get("/providers").then((r) => setProviders(r.data)).catch(() => {});
-    api.get("/services").then((r) => setServices(r.data)).catch(() => {});
-    api.get("/equipment").then((r) => setEquipment(r.data)).catch(() => {});
-    api.get("/driver-names").then((r) => setDriverNames(r.data)).catch(() => {});
+    api.get("/providers").then((r) => setProviders(r.data)).catch((e) => console.error("providers", e));
+    api.get("/services").then((r) => setServices(r.data)).catch((e) => console.error("services", e));
+    api.get("/equipment").then((r) => setEquipment(r.data)).catch((e) => console.error("equipment", e));
+    api.get("/driver-names").then((r) => setDriverNames(r.data)).catch((e) => console.error("driver-names", e));
     if ("Notification" in window && Notification.permission === "default") {
-      Notification.requestPermission().catch(() => {});
+      Notification.requestPermission().catch((e) => console.error("notif perm", e));
     }
   }, []);
 
@@ -95,7 +95,9 @@ export default function Dashboard() {
               body: `${open.length} call(s) still need a payment marked.`,
             });
           }
-        } catch (e) {}
+        } catch (e) {
+          console.error("Notification failed:", e);
+        }
       }
     }, REMINDER_MS);
     return () => clearInterval(id);

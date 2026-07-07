@@ -1,0 +1,25 @@
+{
+  "summary": "Iteration 10 - FINAL regression pass before production redeploy. Ran a 29-test pytest suite (test_iteration10.py) that exercises every listed feature end-to-end against the external REACT_APP_BACKEND_URL, plus a Playwright smoke run of the deployed dashboard. All 29 backend tests passed, and every frontend flow verified (PIN login 9298/2626, cookie session persistence across reload, all owner-only dialogs open, Cash Call wizard opens, logout returns to /login, '/' redirects to /login when logged out). The end-to-end driver math sanity was verified exactly per spec: $150 cash-call not-turned-in + $50 damage + $100 loan - $30 payment => Payday Net Owed = 200 (owed 150 + damages 50), Driver Bills balance = 120 (50+100-30). All TEST_Iter10_* artifacts were cleaned up via the cleanup safety-net test at the end of the suite.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iteration10.py",
+    "/app/test_reports/pytest/iter10_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py is still ~895 lines - past the 700-line guideline. Split into routers (auth, staff, entries, catalogs, payouts, payday, employees). Carried over from prior iterations.",
+    "set_auth_cookie still uses secure=False and samesite='lax'. Works for the same-origin preview but if prod is ever served from a different origin than /api, cookies won't be sent. Recommend making it env-driven (secure=True + samesite='none' when cross-site).",
+    "No axios response interceptor for 401 in the frontend apiClient - if the cookie expires (7 days) while the tab is open, the app won't proactively bounce the user to /login on the next API call. Low priority but worth adding.",
+    "Login.jsx routes any unknown PIN into the registration path - a mistyped-owner-PIN experience is 'you're a new user, pick a name'. Consider a small explanatory copy tweak.",
+    "AuthContext user tri-state (null/false/obj) is a maintainability foot-gun; a dedicated `loading` boolean would be clearer. Not blocking."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration10.py"],
+  "success_rate": {"backend": "100% (29/29 pytest)", "frontend": "100% on all listed regression scenarios"},
+  "test_credentials": "Owner PINs 9298 (used) and 2626 (verified). Retired PINs 9409/3110 confirmed rejected (404). Test dispatchers were auto-generated with random 7000-8999 PINs (TEST_Iter10_Dispatch_* / TEST_Iter10_Gate_*), approved, exercised, and deleted.",
+  "seed_data_creation": "All seeded test data (entries, charges, payouts, providers, services, equipment, staff dispatchers) is prefixed TEST_Iter10_ and is deleted at the end of each test class + a final sweep in TestCleanupNet::test_no_residual_test_data confirms zero residual records. Verified via GET /api/entries?date=<today>&shift=all returning no TEST_Iter10_* rows.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "This is iteration 10, the final regression before production. Backend endpoints exercised: /api/auth/{login,logout,register,me}, /api/staff (CRUD + approve via PATCH status:'active'), /api/entries (POST/PATCH/DELETE, GET by date+shift), /api/summary, /api/providers, /api/services, /api/equipment, /api/charges (equipment/damage/payment) + /api/charges/settle, /api/payouts (loan/supplies/other), /api/payday (owner), /api/balances (owner), /api/employees + /api/employees/profile (owner), /api/driver-names. Cookie auth (httpOnly access_token) is live; Bearer token still supported as fallback for curl. Owner dashboard testids: start-cashcall-btn, start-battery-btn, open-payday-btn, open-balances-btn, open-directory-btn, open-staff-btn. Login PIN keypad requires clicking 'GO' after the 4 digits - typing alone does not submit.",
+  "rca of the issue": "N/A - no defects found in iteration 10. The one initial Playwright false-negative was a test-script issue (the PIN keypad requires clicking the GO button after entering 4 digits; typing alone shows the dots but does not submit). Once GO was clicked, all subsequent flows worked. End-to-end driver math verified: Payday row for TEST_Iter10_MathDriver_* returned owed=150.0, damages=50.0, equipment=0.0, net_owed=200.0; Balances row returned charges=150.0, payments=30.0, balance=120.0 - both exactly per the spec."
+}

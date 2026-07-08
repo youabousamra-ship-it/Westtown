@@ -83,6 +83,13 @@ A digital replacement for Flint Towing's paper cash sheet. Dispatchers log each 
 - Added public/service-worker.js (network-first app-shell caching; /api/ calls always hit network to keep data live) registered in src/index.js.
 - Updated public/index.html PWA meta tags + title. Verified: manifest loads, SW registers, app renders. NOTE: changes are in PREVIEW — user must click Deploy to push live.
 
+## Iteration 12 (2026-06-08) — code-quality refactor (behavior-preserving)
+- Backend server.py: split high-complexity `payday()`, `summary()`, `_driver_balances()`, `update_staff()` into small helpers + added type hints. `CARD_FEE_RATE=0.04` named constant. Verified 29/29 pytest, identical math.
+- Frontend: extracted Dashboard data-fetching + all mutations into new `hooks/useLedger.js` (Dashboard 397→307 lines); extracted CallWizard step rendering into `components/WizardStepBody.jsx` (CallWizard 351→160 lines). Removed dead `addEntry`.
+- Tests: `is True/False` → `== True/False`; `random.randint` → `secrets.randbelow` in test files.
+- HELD (false positives, would break app): server.py `is not None` (correct idiom); React exhaustive-deps additions (the 30-min reminder effect intentionally uses a ref + `[]` — adding deps recreates the interval); logger.js console is dev-only guarded. BalancesDialog/DirectoryDialog splits deferred (cohesive JSX, lower priority).
+- Verified iteration_12: 29/29 backend + all frontend flows, zero regression.
+
 ## Backlog / Next
 - P1: Driver login so drivers mark their own calls (deferred per owner).
 - P2: Login currently treats any unknown PIN as register — consider distinguishing.

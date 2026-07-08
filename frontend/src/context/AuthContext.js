@@ -4,6 +4,8 @@ import { logError } from "@/lib/logger";
 
 const AuthContext = createContext(null);
 
+const HTTP_NOT_FOUND = 404;
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null); // null = checking, false = no auth, obj = authed
 
@@ -23,7 +25,7 @@ export function AuthProvider({ children }) {
     } catch (e) {
       return {
         ok: false,
-        notFound: e.response?.status === 404,
+        notFound: e.response?.status === HTTP_NOT_FOUND,
         error: formatApiErrorDetail(e.response?.data?.detail) || e.message,
       };
     }

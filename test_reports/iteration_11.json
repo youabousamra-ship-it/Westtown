@@ -1,0 +1,24 @@
+{
+  "summary": "Iteration 11 - Regression pass after (a) magic-number-to-named-constants refactor in shifts.js, index.js, AuthContext.js, Dashboard.jsx and (b) PWA conversion (manifest.json, service-worker.js, icons, index.html meta). Re-ran the full iteration-10 pytest suite (29 tests) against the external URL - all 29 PASSED, confirming zero backend regression. Frontend Playwright smoke exercised the exact code paths whose literals were renamed: (i) currentShiftKey/SHIFTS -> auto-selected shift tab = 'evening' at browser hour 23 (matches EVENING_START_HOUR=17), and all four tabs (Full Day / day / evening / night) switch and highlight correctly, (ii) todayStr/prev-day/next-day/today-btn navigation works and 'Today' button appears only when off today, (iii) AuthContext HTTP_NOT_FOUND=404 path is still exercised (unknown PIN 0000 routes into the register flow with register-name-input visible - the notFound=true branch drives this, unchanged from iter10), (iv) index.js STALE_TIME_MS=60000 has no visible regression - dashboard loads and refetches normally, (v) Dashboard REMINDER_MS timer is code-only (30 min) - not exercised in real time but the code path was reviewed. Owner login (9298) reaches dashboard; Payday/Balances/Directory/Staff dialogs all open; Payday CSV export button (payday-export) present; Cash Call wizard opens; Logout returns to PIN keypad. PWA: /manifest.json (200), /service-worker.js (200), /icon-192.png (200), /icon-512.png (200) all served; service worker registered with scope=/ and active=true; <link rel=manifest> points to /manifest.json; theme-color and apple-mobile-web-app meta tags present.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iteration10.py",
+    "/app/test_reports/pytest/iter11_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Refactor is truly behavior-preserving: named constants (DAY_START_HOUR=7, EVENING_START_HOUR=17, NIGHT_START_HOUR=1, MS_PER_MINUTE=60000, STALE_TIME_MS=60000, HTTP_NOT_FOUND=404, REMINDER_MINUTES=30) all resolve to identical values as the previous literals. No functional change.",
+    "Carryover from iter9/10 (NOT introduced by this refactor): server.py still ~895 lines (>700 guideline); set_auth_cookie still uses secure=False + samesite='lax' (fine same-origin, will need env-driven secure=True + samesite='none' for cross-site prod); no axios 401 interceptor to bounce user on cookie expiry; Login.jsx still treats any unknown PIN as registration path (the 'PIN not recognized' copy is only in the backend detail, never shown to the user because Login.jsx flips to register mode when notFound===true).",
+    "PWA service-worker.js correctly excludes /api/* from caching (network-only) and uses network-first on the app shell - good pattern. APP_SHELL uses relative paths (./index.html etc.) which resolves under the SW scope; verified reachable.",
+    "manifest.json 'start_url' is '.' (relative) - works but an absolute '/' is more robust when installed. Non-blocking."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (29/29 pytest against external URL)", "frontend": "100% on all listed regression scenarios + PWA assets"},
+  "test_credentials": "Owner PINs 9298 (used) and 2626 (validated in pytest). Retired PINs 9409/3110 still rejected with 404.",
+  "seed_data_creation": "All test artifacts prefixed TEST_Iter10_* were created and deleted by the pytest suite; the final TestCleanupNet::test_no_residual_test_data assertion confirmed zero residual TEST_Iter10_* rows.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Pure-refactor iteration verified. Dashboard shift tabs use plain <button> with className bg-zinc-900 for active state (NOT data-state/aria-selected) - tests must detect active tab via className. today-btn only renders when date != todayStr(). Login.jsx routes unknown PIN into registration (register-name-input visible) rather than showing an explicit 'PIN not recognized' toast - AuthContext.login returns {notFound:true} for 404, which Login.jsx uses to flip UI mode. This is expected pre-existing behavior, not a regression. PWA assets confirmed reachable at /manifest.json, /service-worker.js, /icon-*.png. Service worker registers under scope '/'. All 29 tests in /app/backend/tests/test_iteration10.py still green - reuse it as the go-to regression suite.",
+  "rca of the issue": "N/A - no defects found in iteration 11 scope. The refactor is behavior-preserving. Only 'observation' worth noting: my first Playwright script used a wrong testid ('pin-go') which does not exist - the actual submit button testid is 'pin-submit' (see /app/frontend/src/pages/Login.jsx line 155). This was a test-script issue only and was corrected in the second run."
+}

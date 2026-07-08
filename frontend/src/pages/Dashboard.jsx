@@ -30,7 +30,8 @@ import {
   BatteryCharging,
 } from "lucide-react";
 
-const REMINDER_MS = 30 * 60 * 1000; // 30 minutes
+const REMINDER_MINUTES = 30;
+const REMINDER_MS = REMINDER_MINUTES * 60 * 1000;
 
 export default function Dashboard() {
   const { user, logout } = useAuth();

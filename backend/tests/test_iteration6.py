@@ -38,9 +38,9 @@ def _unique_pin(owner_sess, base="77"):
     used = set()
     r = owner_sess.get(f"{API}/staff")
     # We don't get PINs back—just probe by trying create with random unique 4-digits.
-    import random
+    import secrets
     for _ in range(50):
-        cand = f"{random.randint(1000, 9999)}"
+        cand = f"{secrets.randbelow(9000) + 1000}"
         if cand in used:
             continue
         used.add(cand)
@@ -214,7 +214,7 @@ class TestPendingRegression:
         r = requests.post(f"{API}/auth/register",
                           json={"name": name, "pin": unique4})
         assert r.status_code == 200, r.text
-        assert r.json().get("pending") is True
+        assert r.json().get("pending") == True
 
         # pending user cannot log in
         login_pending = _login(unique4)

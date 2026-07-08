@@ -101,7 +101,7 @@ class TestDispatcherApproval:
         r = requests.post(f"{API}/auth/register", json={"name": name, "pin": pin})
         assert r.status_code == 200, r.text
         body = r.json()
-        assert body.get("pending") is True
+        assert body.get("pending") == True
         assert "access_token" not in body
         TestDispatcherApproval.created_pins.append((pin, name))
 

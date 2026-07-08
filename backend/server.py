@@ -270,9 +270,8 @@ async def create_staff(input: StaffCreate, user: dict = Depends(require_owner)):
             "role": role, "status": "active"}
 
 
-@api_router.patch("/staff/{staff_id}")
-async def update_staff(staff_id: str, input: StaffUpdate, user: dict = Depends(require_owner)):
-    updates = {}
+async def _build_staff_updates(input: StaffUpdate, staff_id: str) -> dict:
+    updates: dict = {}
     if input.name is not None and input.name.strip():
         updates["name"] = input.name.strip()
     if input.phone is not None:
@@ -287,11 +286,22 @@ async def update_staff(staff_id: str, input: StaffUpdate, user: dict = Depends(r
         if existing and str(existing["_id"]) != staff_id:
             raise HTTPException(status_code=400, detail="That PIN is already in use.")
         updates["pin_hash"] = hash_pin(input.pin.strip())
-    if updates.get("role") == "dispatcher":
-        target = await db.users.find_one({"_id": ObjectId(staff_id)})
-        owner_count = await db.users.count_documents({"role": "owner"})
-        if target and target.get("role") == "owner" and owner_count <= 1:
-            raise HTTPException(status_code=400, detail="You must keep at least one owner.")
+    return updates
+
+
+async def _guard_last_owner(staff_id: str, updates: dict) -> None:
+    if updates.get("role") != "dispatcher":
+        return
+    target = await db.users.find_one({"_id": ObjectId(staff_id)})
+    owner_count = await db.users.count_documents({"role": "owner"})
+    if target and target.get("role") == "owner" and owner_count <= 1:
+        raise HTTPException(status_code=400, detail="You must keep at least one owner.")
+
+
+@api_router.patch("/staff/{staff_id}")
+async def update_staff(staff_id: str, input: StaffUpdate, user: dict = Depends(require_owner)) -> dict:
+    updates = await _build_staff_updates(input, staff_id)
+    await _guard_last_owner(staff_id, updates)
     if updates:
         await db.users.update_one({"_id": ObjectId(staff_id)}, {"$set": updates})
     u = await db.users.find_one({"_id": ObjectId(staff_id)})
@@ -479,98 +489,116 @@ async def settle_charges(driver: str, date_from: Optional[str] = None, date_to: 
 
 
 # ---------- Payday report ----------
+def _new_payday_row(name: str) -> dict:
+    return {
+        "driver_name": name, "total_sales": 0.0, "cash_collected": 0.0,
+        "card_total": 0.0, "check_total": 0.0, "owed": 0.0, "turned_in": 0.0,
+        "battery_sales": 0.0, "equipment": 0.0, "damages": 0.0, "net_owed": 0.0,
+    }
+
+
+def _add_payday_entry(d: dict, e: dict) -> None:
+    amt = float(e.get("amount") or 0)
+    d["total_sales"] += amt
+    if e.get("entry_type") == "battery":
+        d["battery_sales"] += amt
+    pm = e.get("payment_method")
+    if pm == "cash":
+        d["cash_collected"] += amt
+        d["turned_in" if e.get("turned_in") else "owed"] += amt
+    elif pm == "card":
+        d["card_total"] += amt
+    elif pm == "check":
+        d["check_total"] += amt
+
+
+def _add_payday_charge(d: dict, c: dict) -> None:
+    amt = float(c.get("amount") or 0)
+    if c.get("charge_type") == "equipment":
+        d["equipment"] += amt
+    elif c.get("charge_type") == "damage":
+        d["damages"] += amt
+
+
+def _finalize_payday_row(d: dict) -> None:
+    d["net_owed"] = round(d["owed"] + d["equipment"] + d["damages"], 2)
+    for k in ("total_sales", "cash_collected", "card_total", "check_total",
+              "owed", "turned_in", "battery_sales", "equipment", "damages"):
+        d[k] = round(d[k], 2)
+
+
+def _aggregate_payday(entries: list, charges: list) -> dict:
+    drivers: dict = {}
+
+    def row(name: str) -> dict:
+        return drivers.setdefault(name, _new_payday_row(name))
+
+    for e in entries:
+        if e.get("status") == "canceled":
+            continue
+        _add_payday_entry(row(e.get("driver_name") or "Unknown"), e)
+    for c in charges:
+        _add_payday_charge(row(c.get("driver_name") or "Unknown"), c)
+    for d in drivers.values():
+        _finalize_payday_row(d)
+    return drivers
+
+
 @api_router.get("/payday")
-async def payday(date_from: str, date_to: str, user: dict = Depends(require_owner)):
+async def payday(date_from: str, date_to: str, user: dict = Depends(require_owner)) -> dict:
     ent_q = {"date": {"$gte": date_from, "$lte": date_to}}
     entries = await db.entries.find(ent_q, {"_id": 0}).to_list(10000)
     chg_q = {"date": {"$gte": date_from, "$lte": date_to}, "status": "open"}
     charges = await db.charges.find(chg_q, {"_id": 0}).to_list(10000)
 
-    drivers = {}
-
-    def row(name):
-        return drivers.setdefault(name, {
-            "driver_name": name, "total_sales": 0.0, "cash_collected": 0.0,
-            "card_total": 0.0, "check_total": 0.0, "owed": 0.0, "turned_in": 0.0,
-            "battery_sales": 0.0, "equipment": 0.0, "damages": 0.0, "net_owed": 0.0,
-        })
-
-    for e in entries:
-        if e.get("status") == "canceled":
-            continue
-        d = row(e.get("driver_name") or "Unknown")
-        amt = float(e.get("amount") or 0)
-        d["total_sales"] += amt
-        if e.get("entry_type") == "battery":
-            d["battery_sales"] += amt
-        pm = e.get("payment_method")
-        if pm == "cash":
-            d["cash_collected"] += amt
-            if e.get("turned_in"):
-                d["turned_in"] += amt
-            else:
-                d["owed"] += amt
-        elif pm == "card":
-            d["card_total"] += amt
-        elif pm == "check":
-            d["check_total"] += amt
-
-    for c in charges:
-        d = row(c.get("driver_name") or "Unknown")
-        amt = float(c.get("amount") or 0)
-        if c.get("charge_type") == "equipment":
-            d["equipment"] += amt
-        elif c.get("charge_type") == "damage":
-            d["damages"] += amt
-
-    for d in drivers.values():
-        d["net_owed"] = round(d["owed"] + d["equipment"] + d["damages"], 2)
-        for k in ("total_sales", "cash_collected", "card_total", "check_total",
-                  "owed", "turned_in", "battery_sales", "equipment", "damages"):
-            d[k] = round(d[k], 2)
-
+    drivers = _aggregate_payday(entries, charges)
     rows = sorted(drivers.values(), key=lambda x: x["net_owed"], reverse=True)
     totals = {
-        "owed": round(sum(d["owed"] for d in rows), 2),
-        "turned_in": round(sum(d["turned_in"] for d in rows), 2),
-        "equipment": round(sum(d["equipment"] for d in rows), 2),
-        "damages": round(sum(d["damages"] for d in rows), 2),
-        "net_owed": round(sum(d["net_owed"] for d in rows), 2),
-        "total_sales": round(sum(d["total_sales"] for d in rows), 2),
+        k: round(sum(d[k] for d in rows), 2)
+        for k in ("owed", "turned_in", "equipment", "damages", "net_owed", "total_sales")
     }
     return {"from": date_from, "to": date_to, "rows": rows, "totals": totals}
 
 
 # ---------- Owner-only running driver balances (the Friday bill) ----------
-async def _driver_balances():
-    charges = await db.charges.find({}, {"_id": 0}).sort("date", -1).to_list(50000)
-    drivers = {}
+def _new_balance_row(name: str) -> dict:
+    return {"driver_name": name, "charges": 0.0, "payments": 0.0, "balance": 0.0, "ledger": []}
 
-    def drow(name):
-        return drivers.setdefault(name, {
-            "driver_name": name, "charges": 0.0, "payments": 0.0, "balance": 0.0, "ledger": []})
+
+def _add_balance_charge(d: dict, c: dict) -> None:
+    amt = float(c.get("amount") or 0)
+    if c.get("charge_type") == "payment":
+        d["payments"] += amt
+    else:
+        d["charges"] += amt
+    d["ledger"].append(c)
+
+
+def _add_balance_loan(d: dict, p: dict) -> None:
+    amt = float(p.get("amount") or 0)
+    d["charges"] += amt
+    d["ledger"].append({
+        "charge_type": "loan",
+        "description": p.get("description") or "Cash loan",
+        "amount": amt, "date": p.get("date"), "status": "open",
+    })
+
+
+async def _driver_balances() -> dict:
+    charges = await db.charges.find({}, {"_id": 0}).sort("date", -1).to_list(50000)
+    drivers: dict = {}
+
+    def drow(name: str) -> dict:
+        return drivers.setdefault(name, _new_balance_row(name))
 
     for c in charges:
-        d = drow(c.get("driver_name") or "Unknown")
-        amt = float(c.get("amount") or 0)
-        if c.get("charge_type") == "payment":
-            d["payments"] += amt
-        else:
-            d["charges"] += amt
-        d["ledger"].append(c)
+        _add_balance_charge(drow(c.get("driver_name") or "Unknown"), c)
 
     # Employee cash loans (payouts) add to what the driver owes.
     loans = await db.payouts.find({"payout_type": "loan"}, {"_id": 0}).to_list(50000)
     for p in loans:
         name = (p.get("recipient") or "").strip() or "Unknown"
-        d = drow(name)
-        amt = float(p.get("amount") or 0)
-        d["charges"] += amt
-        d["ledger"].append({
-            "charge_type": "loan",
-            "description": p.get("description") or "Cash loan",
-            "amount": amt, "date": p.get("date"), "status": "open",
-        })
+        _add_balance_loan(drow(name), p)
 
     for d in drivers.values():
         d["balance"] = round(d["charges"] - d["payments"], 2)
@@ -773,59 +801,70 @@ async def delete_entry(entry_id: str, user: dict = Depends(get_current_user)):
 
 
 # ---------- Summary ----------
-@api_router.get("/summary")
-async def summary(date: str, shift: Optional[str] = None, user: dict = Depends(get_current_user)):
-    query = {"date": date}
-    if shift and shift != "all":
-        query["shift"] = shift
-    entries = await db.entries.find(query, {"_id": 0}).to_list(5000)
+CARD_FEE_RATE = 0.04
 
-    totals = {
+
+def _new_summary_totals() -> dict:
+    return {
         "total_sales": 0.0, "cash_total": 0.0, "card_total": 0.0, "check_total": 0.0,
         "card_fee_total": 0.0, "card_charged_total": 0.0,
         "battery_total": 0.0, "cash_call_total": 0.0,
         "unmarked_count": 0, "canceled_count": 0, "owed_total": 0.0, "turned_in_total": 0.0,
     }
-    drivers = {}
-    providers = {}
+
+
+def _add_summary_entry(totals: dict, drivers: dict, providers: dict, e: dict) -> None:
+    amt = float(e.get("amount") or 0)
+    status = e.get("status")
+    pm = e.get("payment_method")
+    drv = e.get("driver_name") or "Unknown"
+    d = drivers.setdefault(drv, {"driver_name": drv, "sales": 0.0, "owes": 0.0,
+                                 "turned_in": 0.0, "battery": 0.0})
+
+    if status == "open":
+        totals["unmarked_count"] += 1
+    if status == "canceled":
+        totals["canceled_count"] += 1
+        return
+
+    totals["total_sales"] += amt
+    d["sales"] += amt
+    if e.get("entry_type") == "battery":
+        totals["battery_total"] += amt
+        d["battery"] += amt
+    else:
+        totals["cash_call_total"] += amt
+        prov = e.get("provider") or "Other"
+        providers[prov] = providers.get(prov, 0.0) + amt
+
+    if pm == "cash":
+        totals["cash_total"] += amt
+        if e.get("turned_in"):
+            totals["turned_in_total"] += amt
+            d["turned_in"] += amt
+        else:
+            totals["owed_total"] += amt
+            d["owes"] += amt
+    elif pm == "card":
+        totals["card_total"] += amt
+        totals["card_fee_total"] += round(amt * CARD_FEE_RATE, 2)
+    elif pm == "check":
+        totals["check_total"] += amt
+
+
+@api_router.get("/summary")
+async def summary(date: str, shift: Optional[str] = None, user: dict = Depends(get_current_user)) -> dict:
+    query = {"date": date}
+    if shift and shift != "all":
+        query["shift"] = shift
+    entries = await db.entries.find(query, {"_id": 0}).to_list(5000)
+
+    totals = _new_summary_totals()
+    drivers: dict = {}
+    providers: dict = {}
 
     for e in entries:
-        amt = float(e.get("amount") or 0)
-        status = e.get("status")
-        pm = e.get("payment_method")
-        drv = e.get("driver_name") or "Unknown"
-        d = drivers.setdefault(drv, {"driver_name": drv, "sales": 0.0, "owes": 0.0,
-                                     "turned_in": 0.0, "battery": 0.0})
-
-        if status == "open":
-            totals["unmarked_count"] += 1
-        if status == "canceled":
-            totals["canceled_count"] += 1
-            continue
-
-        totals["total_sales"] += amt
-        d["sales"] += amt
-        if e.get("entry_type") == "battery":
-            totals["battery_total"] += amt
-            d["battery"] += amt
-        else:
-            totals["cash_call_total"] += amt
-            prov = e.get("provider") or "Other"
-            providers[prov] = providers.get(prov, 0.0) + amt
-
-        if pm == "cash":
-            totals["cash_total"] += amt
-            if e.get("turned_in"):
-                totals["turned_in_total"] += amt
-                d["turned_in"] += amt
-            else:
-                totals["owed_total"] += amt
-                d["owes"] += amt
-        elif pm == "card":
-            totals["card_total"] += amt
-            totals["card_fee_total"] += round(amt * 0.04, 2)
-        elif pm == "check":
-            totals["check_total"] += amt
+        _add_summary_entry(totals, drivers, providers, e)
 
     totals["card_charged_total"] = round(totals["card_total"] + totals["card_fee_total"], 2)
     driver_list = sorted(drivers.values(), key=lambda x: x["owes"], reverse=True)

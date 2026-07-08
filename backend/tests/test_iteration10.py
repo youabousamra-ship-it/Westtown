@@ -102,10 +102,10 @@ class TestAuth:
 class TestApproval:
     def test_register_pending_login_denied_owner_approves(self):
         # unique PIN: use a slot 7000-8999 randomised
-        import random
+        import secrets
         pin = None
         for _ in range(20):
-            candidate = f"{random.randint(7000, 8999)}"
+            candidate = f"{secrets.randbelow(2000) + 7000}"
             r = _login_raw(candidate)
             if r.status_code == 404:
                 pin = candidate
@@ -116,7 +116,7 @@ class TestApproval:
         # register
         rr = requests.post(f"{API}/auth/register", json={"name": marker, "pin": pin})
         assert rr.status_code == 200, rr.text
-        assert rr.json().get("pending") is True
+        assert rr.json().get("pending") == True
 
         # pending login should fail with 403
         r_lo = _login_raw(pin)
@@ -148,10 +148,10 @@ class TestRoleGating:
     def dispatcher_session(self):
         owner_s, _ = _session(OWNER1_PIN)
         # create an active dispatcher directly via /staff
-        import random
+        import secrets
         pin = None
         for _ in range(20):
-            candidate = f"{random.randint(7000, 8999)}"
+            candidate = f"{secrets.randbelow(2000) + 7000}"
             r = _login_raw(candidate)
             if r.status_code == 404:
                 pin = candidate
@@ -310,9 +310,9 @@ class TestWizardFlows:
             s.patch(f"{API}/entries/{eid}", json={"payment_method": "cash"})
             t1 = s.patch(f"{API}/entries/{eid}", json={"turned_in": True})
             assert t1.status_code == 200
-            assert t1.json().get("turned_in") is True
+            assert t1.json().get("turned_in") == True
             t2 = s.patch(f"{API}/entries/{eid}", json={"turned_in": False})
-            assert t2.json().get("turned_in") is False
+            assert t2.json().get("turned_in") == False
         finally:
             s.delete(f"{API}/entries/{eid}")
 

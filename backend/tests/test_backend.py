@@ -89,7 +89,7 @@ class TestPinAuth:
         assert r.status_code == 200, r.text
         data = r.json()
         # Iteration 5: register returns pending, no token issued.
-        assert data.get("pending") is True
+        assert data.get("pending") == True
         assert "access_token" not in data
 
         # Pending dispatcher cannot login until owner approves.

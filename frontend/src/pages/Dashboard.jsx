@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, formatApiErrorDetail } from "@/lib/apiClient";
-import { logError } from "@/lib/logger";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { useLedger } from "@/hooks/useLedger";
+import { logError } from "@/lib/logger";
 import { SHIFTS, currentShiftKey, todayStr, prettyDate } from "@/lib/shifts";
 import CallWizard from "@/components/CallWizard";
 import EntriesTable from "@/components/EntriesTable";
@@ -17,7 +17,6 @@ import BalancesDialog from "@/components/BalancesDialog";
 import DirectoryDialog from "@/components/DirectoryDialog";
 import StaffDialog from "@/components/StaffDialog";
 import ReminderModal from "@/components/ReminderModal";
-import { toast } from "sonner";
 import {
   Truck,
   LogOut,
@@ -35,47 +34,15 @@ const REMINDER_MS = REMINDER_MINUTES * 60 * 1000;
 
 export default function Dashboard() {
   const { user, logout } = useAuth();
-  const [date, setDate] = useState(todayStr());
-  const [shift, setShift] = useState(currentShiftKey());
-  const [entries, setEntries] = useState([]);
-  const [summary, setSummary] = useState(null);
-  const [providers, setProviders] = useState([]);
-  const [services, setServices] = useState([]);
-  const [equipment, setEquipment] = useState([]);
-  const [payouts, setPayouts] = useState([]);
-  const [driverNames, setDriverNames] = useState([]);
+  const {
+    date, setDate, shift, setShift,
+    entries, summary, payouts, providers, services, equipment, driverNames,
+    load, createCall, markEntry, deleteEntry,
+    addProvider, deleteProvider, addService, deleteService,
+    addEquipment, deleteEquipment, deletePayout,
+  } = useLedger();
   const [reminderOpen, setReminderOpen] = useState(false);
   const [wizard, setWizard] = useState({ open: false, mode: "cash_call" });
-
-  const load = useCallback(async () => {
-    try {
-      const params = { date, shift };
-      const [e, s, p] = await Promise.all([
-        api.get("/entries", { params }),
-        api.get("/summary", { params }),
-        api.get("/payouts", { params }),
-      ]);
-      setEntries(e.data);
-      setSummary(s.data);
-      setPayouts(p.data);
-    } catch (err) {
-      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Failed to load");
-    }
-  }, [date, shift]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  useEffect(() => {
-    api.get("/providers").then((r) => setProviders(r.data)).catch((e) => logError("providers", e));
-    api.get("/services").then((r) => setServices(r.data)).catch((e) => logError("services", e));
-    api.get("/equipment").then((r) => setEquipment(r.data)).catch((e) => logError("equipment", e));
-    api.get("/driver-names").then((r) => setDriverNames(r.data)).catch((e) => logError("driver-names", e));
-    if ("Notification" in window && Notification.permission === "default") {
-      Notification.requestPermission().catch((e) => logError("notif perm", e));
-    }
-  }, []);
 
   const openEntries = useMemo(() => entries.filter((e) => e.status === "open"), [entries]);
   const driverSuggestions = useMemo(
@@ -104,98 +71,6 @@ export default function Dashboard() {
     }, REMINDER_MS);
     return () => clearInterval(id);
   }, []);
-
-  const addEntry = async (payload) => {
-    try {
-      await api.post("/entries", { ...payload, date, shift });
-      toast.success("Call logged");
-      load();
-    } catch (err) {
-      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Failed");
-    }
-  };
-
-  const createCall = async (payload, paymentMethod) => {
-    try {
-      const shiftVal = shift === "all" ? currentShiftKey() : shift;
-      const { data } = await api.post("/entries", { ...payload, date, shift: shiftVal });
-      if (paymentMethod) {
-        await api.patch(`/entries/${data.id}`, { payment_method: paymentMethod });
-      }
-      if (payload.driver_name && !driverNames.includes(payload.driver_name)) {
-        setDriverNames((n) => [...n, payload.driver_name].sort());
-      }
-      toast.success(paymentMethod ? `Logged — paid ${paymentMethod}` : "Logged — mark payment later");
-      load();
-    } catch (err) {
-      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Failed");
-    }
-  };
-
-  const markEntry = async (id, updates) => {
-    try {
-      await api.patch(`/entries/${id}`, updates);
-      load();
-    } catch (err) {
-      toast.error("Update failed");
-    }
-  };
-
-  const deleteEntry = async (id) => {
-    try {
-      await api.delete(`/entries/${id}`);
-      load();
-    } catch (err) {
-      toast.error("Delete failed");
-    }
-  };
-
-  const addProvider = async (name) => {
-    const r = await api.post("/providers", { name });
-    setProviders((p) =>
-      p.find((x) => x.name === r.data.name) ? p : [...p, r.data].sort((a, b) => a.name.localeCompare(b.name))
-    );
-  };
-
-  const deleteProvider = async (id) => {
-    await api.delete(`/providers/${id}`);
-    setProviders((p) => p.filter((x) => x.id !== id));
-  };
-
-  const addService = async (name, price) => {
-    const r = await api.post("/services", { name, price });
-    setServices((s) => {
-      const others = s.filter((x) => x.name !== r.data.name);
-      return [...others, r.data].sort((a, b) => a.name.localeCompare(b.name));
-    });
-  };
-
-  const deleteService = async (id) => {
-    await api.delete(`/services/${id}`);
-    setServices((s) => s.filter((x) => x.id !== id));
-  };
-
-  const addEquipment = async (name, price) => {
-    const r = await api.post("/equipment", { name, price });
-    setEquipment((s) => {
-      const others = s.filter((x) => x.name !== r.data.name);
-      return [...others, r.data].sort((a, b) => a.name.localeCompare(b.name));
-    });
-  };
-
-  const deleteEquipment = async (id) => {
-    await api.delete(`/equipment/${id}`);
-    setEquipment((s) => s.filter((x) => x.id !== id));
-  };
-
-  const deletePayout = async (id) => {
-    try {
-      await api.delete(`/payouts/${id}`);
-      load();
-    } catch (err) {
-      toast.error("Delete failed");
-    }
-  };
 
   const shiftDate = (days) => {
     const [y, m, d] = date.split("-").map(Number);

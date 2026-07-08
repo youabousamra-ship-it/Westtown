@@ -123,7 +123,7 @@ class TestEmployeeProfileDataCorrectness:
         assert mk.status_code == 200
         assert mk.json()["status"] == "paid"
         assert mk.json()["payment_method"] == "cash"
-        assert mk.json()["turned_in"] is False
+        assert mk.json()["turned_in"] == False
 
         # Directory now reflects +1 call and +$150 open_owed
         listing_after = s.get(f"{API}/employees").json()

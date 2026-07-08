@@ -77,6 +77,12 @@ A digital replacement for Flint Towing's paper cash sheet. Dispatchers log each 
 - Backend: GET /api/driver-names powers the name buttons.
 - Tested: 75/75 backend pytest, frontend flows 100%.
 
+## Iteration 11 (2026-06-08) — Progressive Web App (PWA)
+- App is now installable ("Add to Home Screen") as a standalone app named "Westtown Towing" (short name "Cash POS").
+- Added public/manifest.json (standalone display, amber theme #f59e0b, black bg), app icons (192/512 + maskable), apple-touch-icon, favicon.
+- Added public/service-worker.js (network-first app-shell caching; /api/ calls always hit network to keep data live) registered in src/index.js.
+- Updated public/index.html PWA meta tags + title. Verified: manifest loads, SW registers, app renders. NOTE: changes are in PREVIEW — user must click Deploy to push live.
+
 ## Backlog / Next
 - P1: Driver login so drivers mark their own calls (deferred per owner).
 - P2: Login currently treats any unknown PIN as register — consider distinguishing.

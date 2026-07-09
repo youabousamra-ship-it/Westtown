@@ -64,8 +64,9 @@ def pin_from_phone(phone: str) -> str:
     return digits[-4:] if len(digits) >= 4 else ""
 
 
-async def find_user_by_pin(pin: str):
-    async for u in db.users.find({}):
+async def find_user_by_pin(pin: str) -> Optional[dict]:
+    users = await db.users.find({"pin_hash": {"$exists": True}}).to_list(5000)
+    for u in users:
         if u.get("pin_hash") and verify_pin(pin, u["pin_hash"]):
             return u
     return None

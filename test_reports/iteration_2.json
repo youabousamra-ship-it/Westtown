@@ -1,0 +1,37 @@
+{
+  "summary": "Read-only regression smoke test after app.json name/scheme change (name 'frontend'→'Westtown Towing', scheme 'frontend'→'westtown'). ALL 6 requested checks PASS. App boots at PIN login screen (no white screen/bundler crash), login with PIN 9298 (pin-key-9/2/9/8, auto-submit) reaches Dashboard, all 4 owner tabs (Sheet/Payday/Bills/Team) navigate cleanly, all 4 modals open+close correctly (start-cashcall-btn↔wizard-close, open-charge-btn↔charge-close, open-payout-btn↔payout-close, open-manage-btn↔manage-close), employee profile opens from directory-row-Justin with profile-balance ($0.00) and profile-entries rendering, employee-close returns to Team list, and logout-btn returns to the PIN screen. NO WRITES to backend — production data untouched. app.json config change confirmed non-breaking. Splash/header still shows 'Westtown Towing / CASH SHEET' branding correctly.",
+  "backend_issues": { "critical": [], "minor": [] },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {
+        "component": "react-native-web pointerEvents",
+        "issue": "Console warning: 'props.pointerEvents is deprecated. Use style.pointerEvents'. Non-blocking; likely from a library or a component passing pointerEvents as prop instead of via style. Low priority."
+      },
+      {
+        "component": "react-native-web View children (pre-existing from iteration_1)",
+        "issue": "Recurring 'Unexpected text node' warnings from react-native-web View child validator still present (not re-verified in this smoke run — filtered out to focus on regressions). Reference: iteration_1 action item."
+      }
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "None blocking — the app.json change is safe. Optional (carried over from iteration_1): audit stray whitespace between JSX expressions inside <View> to silence the 'Unexpected text node' warnings; migrate any `pointerEvents` prop usage to `style.pointerEvents`."
+  ],
+  "critical_code_review_comments": [
+    "app.json now correctly exposes name='Westtown Towing' and scheme='westtown'; slug/bundleIdentifier/package remained unchanged (correct — those affect store identity).",
+    "Route-based 'modals' (charge/payout/manage) are actually pushed screens via expo-router (router.push('/(app)/charge') etc.), each with its own testID='<name>-close' → router.back(). Any future test agent should use those exact close testIDs (not Escape/Cancel) — updating the context note accordingly."
+  ],
+  "updated_files": [],
+  "success_rate": {
+    "backend": "not tested (external live production backend, per request)",
+    "frontend": "100% (6/6 regression checks passed)"
+  },
+  "seed_data_creation": "None. Test was strictly read-only: login → tab nav → open+close modals → view one employee profile → logout. No POST/PUT/DELETE against the live backend.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "app.json change (name/scheme only) has been verified non-breaking. To close pushed 'modals' use these testIDs (NOT Escape/Cancel): wizard-close, charge-close, payout-close, manage-close, employee-close. Employee profile needs ~3s wait after tap for /employees/profile API to complete before profile-balance/profile-entries render (2s is too tight). Directory rows present in prod: Justin, Martin Z, Owner 1, Owner 2. Real production DB — always mark writes with 'ZZTEST' and delete afterwards.",
+  "rca_of_issue": "No regression from the app.json change. My initial run appeared to fail STEP 4b/5/6 because I tried to close modals via Escape/Cancel, but this app uses dedicated close testIDs (wizard-close/charge-close/payout-close/manage-close/employee-close) that invoke router.back() — Escape does not dismiss them, so the wizard overlay stayed on top and blocked subsequent taps. After switching to the correct close testIDs and increasing the profile-page wait to 3.5s, all 6 checks passed cleanly."
+}

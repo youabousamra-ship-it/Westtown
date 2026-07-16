@@ -1,0 +1,283 @@
+import { useEffect, useState } from "react";
+import { View, Text, Pressable, StyleSheet, TextInput } from "react-native";
+import {
+  Banknote,
+  CreditCard,
+  ScrollText,
+  XCircle,
+  Trash2,
+  BatteryCharging,
+  Check,
+  Clock,
+  Undo2,
+  Pencil,
+  CloudOff,
+} from "lucide-react-native";
+import { colors, fonts, spacing } from "@/src/theme";
+import { money } from "@/src/lib/format";
+import type { Entry } from "@/src/context/LedgerContext";
+
+const PM = {
+  cash: { label: "CASH", color: colors.cash, bg: colors.cashBg },
+  card: { label: "CARD", color: colors.card, bg: colors.cardBg },
+  check: { label: "CHECK", color: colors.check, bg: colors.checkBg },
+};
+
+function QuickBtn({
+  testID,
+  onPress,
+  color,
+  bg,
+  children,
+}: {
+  testID: string;
+  onPress: () => void;
+  color: string;
+  bg: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Pressable testID={testID} onPress={onPress} style={[styles.qbtn, { backgroundColor: bg, borderColor: color }]}>
+      {children}
+    </Pressable>
+  );
+}
+
+export default function CallRow({
+  entry: e,
+  onMark,
+  onDelete,
+}: {
+  entry: Entry;
+  onMark: (id: string, updates: Partial<Entry>) => void;
+  onDelete: (id: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [val, setVal] = useState(String(e.amount));
+  useEffect(() => setVal(String(e.amount)), [e.amount]);
+
+  const saveAmount = () => {
+    setEditing(false);
+    const n = parseFloat(val);
+    if (!isNaN(n) && n !== e.amount) onMark(e.id, { amount: n });
+    else setVal(String(e.amount));
+  };
+
+  const isBattery = e.entry_type === "battery";
+
+  return (
+    <View style={[styles.card, e.status === "open" && styles.cardOpen]} testID={`entry-row-${e.id}`}>
+      <View style={styles.topRow}>
+        <View style={{ flex: 1, paddingRight: spacing.sm }}>
+          <View style={styles.nameRow}>
+            {isBattery && <BatteryCharging size={16} color={colors.battery} />}
+            <Text style={styles.driver} numberOfLines={1}>
+              {e.driver_name || "—"}
+            </Text>
+            {e.pending && <CloudOff size={13} color={colors.faint} />}
+          </View>
+          {isBattery ? (
+            <Text style={styles.batteryTag}>BATTERY SALE</Text>
+          ) : (
+            <Text style={styles.sub} numberOfLines={1}>
+              {e.service ? e.service : "—"}
+              {e.provider ? `  ·  ${e.provider}` : ""}
+            </Text>
+          )}
+          {(e.customer_phone || e.ticket) && (
+            <Text style={styles.meta} numberOfLines={1}>
+              {e.customer_phone || ""}
+              {e.ticket ? `  #${e.ticket}` : ""}
+            </Text>
+          )}
+        </View>
+
+        <View style={{ alignItems: "flex-end" }}>
+          {editing ? (
+            <TextInput
+              testID={`amount-input-${e.id}`}
+              autoFocus
+              keyboardType="decimal-pad"
+              value={val}
+              onChangeText={setVal}
+              onBlur={saveAmount}
+              onSubmitEditing={saveAmount}
+              style={styles.amountInput}
+            />
+          ) : (
+            <Pressable
+              testID={`amount-edit-${e.id}`}
+              onPress={() => setEditing(true)}
+              style={styles.amountBtn}
+            >
+              <Text style={styles.amount}>{money(e.amount)}</Text>
+              <Pencil size={12} color={colors.faint} />
+            </Pressable>
+          )}
+          {e.status === "paid" && e.payment_method === "card" && (
+            <Text style={styles.fee}>
+              +4% {money(e.amount * 0.04)} = {money(e.amount * 1.04)}
+            </Text>
+          )}
+        </View>
+      </View>
+
+      {/* Status / actions */}
+      <View style={styles.actionRow}>
+        <View style={styles.actionLeft}>
+          {e.status === "open" && (
+            <>
+              <View style={styles.unmarkedPill}>
+                <Clock size={12} color={colors.unmarked} />
+                <Text style={styles.unmarkedText}>UNMARKED</Text>
+              </View>
+              <QuickBtn testID={`mark-cash-${e.id}`} onPress={() => onMark(e.id, { payment_method: "cash" })} color={colors.cash} bg={colors.cashBg}>
+                <Banknote size={18} color={colors.cash} />
+              </QuickBtn>
+              <QuickBtn testID={`mark-card-${e.id}`} onPress={() => onMark(e.id, { payment_method: "card" })} color={colors.card} bg={colors.cardBg}>
+                <CreditCard size={18} color={colors.card} />
+              </QuickBtn>
+              <QuickBtn testID={`mark-check-${e.id}`} onPress={() => onMark(e.id, { payment_method: "check" })} color={colors.check} bg={colors.checkBg}>
+                <ScrollText size={18} color={colors.check} />
+              </QuickBtn>
+              <QuickBtn testID={`mark-canceled-${e.id}`} onPress={() => onMark(e.id, { status: "canceled" })} color={colors.border} bg={colors.surface3}>
+                <XCircle size={18} color={colors.muted} />
+              </QuickBtn>
+            </>
+          )}
+
+          {e.status === "paid" && e.payment_method && (
+            <>
+              <View style={[styles.badge, { backgroundColor: PM[e.payment_method].bg, borderColor: PM[e.payment_method].color }]}>
+                <Text style={[styles.badgeText, { color: PM[e.payment_method].color }]}>
+                  {PM[e.payment_method].label}
+                </Text>
+              </View>
+              <Pressable testID={`reopen-${e.id}`} onPress={() => onMark(e.id, { status: "open", payment_method: null })} style={styles.iconBtn}>
+                <Undo2 size={16} color={colors.muted} />
+              </Pressable>
+              {e.payment_method === "cash" &&
+                (e.turned_in ? (
+                  <Pressable
+                    testID={`unturn-${e.id}`}
+                    onPress={() => onMark(e.id, { turned_in: false })}
+                    style={[styles.owesChip, { backgroundColor: colors.cashBg, borderColor: colors.cash }]}
+                  >
+                    <Check size={12} color={colors.cash} />
+                    <Text style={[styles.owesText, { color: colors.cash }]}>TURNED IN</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    testID={`turnin-${e.id}`}
+                    onPress={() => onMark(e.id, { turned_in: true })}
+                    style={[styles.owesChip, { backgroundColor: colors.batteryBg, borderColor: colors.orange }]}
+                  >
+                    <Text style={[styles.owesText, { color: colors.orange }]}>
+                      OWES {money(e.amount)} → TURN IN
+                    </Text>
+                  </Pressable>
+                ))}
+            </>
+          )}
+
+          {e.status === "canceled" && (
+            <>
+              <View style={styles.canceledPill}>
+                <Text style={styles.canceledText}>CANCELED</Text>
+              </View>
+              <Pressable testID={`reopen-${e.id}`} onPress={() => onMark(e.id, { status: "open" })} style={styles.iconBtn}>
+                <Undo2 size={16} color={colors.muted} />
+              </Pressable>
+            </>
+          )}
+        </View>
+
+        <Pressable testID={`delete-${e.id}`} onPress={() => onDelete(e.id)} style={styles.iconBtn} hitSlop={8}>
+          <Trash2 size={18} color={colors.faint} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: colors.surface2,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  cardOpen: { borderColor: colors.unmarked, borderLeftWidth: 4 },
+  topRow: { flexDirection: "row", justifyContent: "space-between" },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
+  driver: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 16 },
+  sub: { color: colors.onSurface2, fontSize: 13, marginTop: 2 },
+  batteryTag: { color: colors.battery, fontFamily: fonts.displayBold, fontSize: 11, letterSpacing: 1, marginTop: 2 },
+  meta: { color: colors.faint, fontFamily: fonts.mono, fontSize: 11, marginTop: 2 },
+  amountBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
+  amount: { color: colors.onSurface, fontFamily: fonts.monoBold, fontSize: 18 },
+  amountInput: {
+    color: colors.onSurface,
+    fontFamily: fonts.monoBold,
+    fontSize: 18,
+    borderWidth: 2,
+    borderColor: colors.brand,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    minWidth: 96,
+    textAlign: "right",
+  },
+  fee: { color: colors.card, fontFamily: fonts.mono, fontSize: 10, marginTop: 2 },
+  actionRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: spacing.md,
+  },
+  actionLeft: { flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap", flex: 1 },
+  qbtn: {
+    height: 40,
+    width: 40,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconBtn: { height: 36, width: 36, alignItems: "center", justifyContent: "center" },
+  unmarkedPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.unmarkedBg,
+    borderWidth: 1,
+    borderColor: colors.unmarked,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+  },
+  unmarkedText: { color: colors.unmarked, fontFamily: fonts.displayBold, fontSize: 11, letterSpacing: 0.5 },
+  badge: { borderWidth: 1, paddingHorizontal: spacing.md, paddingVertical: 8 },
+  badgeText: { fontFamily: fonts.displayBold, fontSize: 12, letterSpacing: 1 },
+  owesChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 1,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 8,
+  },
+  owesText: { fontFamily: fonts.displayBold, fontSize: 11, letterSpacing: 0.3 },
+  canceledPill: {
+    backgroundColor: colors.surface3,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+  },
+  canceledText: {
+    color: colors.faint,
+    fontFamily: fonts.displayBold,
+    fontSize: 12,
+    letterSpacing: 1,
+    textDecorationLine: "line-through",
+  },
+});

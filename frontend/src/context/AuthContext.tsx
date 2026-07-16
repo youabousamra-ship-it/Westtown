@@ -1,0 +1,78 @@
+import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { apiGet, mutate, setToken, clearToken, loadToken, errorMessage, ApiError } from "@/src/lib/api";
+
+export type User = { id: string; name: string; role: "owner" | "dispatcher" };
+
+type AuthState = {
+  user: User | null; // null while checking
+  ready: boolean;
+  login: (pin: string) => Promise<{ ok: boolean; notFound?: boolean; error?: string }>;
+  register: (
+    name: string,
+    pin: string
+  ) => Promise<{ ok: boolean; pending?: boolean; error?: string }>;
+  logout: () => Promise<void>;
+};
+
+const Ctx = createContext<AuthState>({} as AuthState);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const t = await loadToken();
+      if (t) {
+        try {
+          const { data } = await apiGet<User>("/auth/me");
+          setUser(data);
+        } catch {
+          setUser(null);
+        }
+      }
+      setReady(true);
+    })();
+  }, []);
+
+  const login: AuthState["login"] = async (pin) => {
+    try {
+      const { data } = await mutate("POST", "/auth/login", { pin });
+      if (!data) return { ok: false, error: "You're offline — connect to sign in." };
+      await setToken(data.access_token);
+      setUser(data.user);
+      return { ok: true };
+    } catch (e) {
+      const err = e as ApiError;
+      return { ok: false, notFound: err.status === 404, error: errorMessage(err) };
+    }
+  };
+
+  const register: AuthState["register"] = async (name, pin) => {
+    try {
+      const { data } = await mutate("POST", "/auth/register", { name, pin });
+      if (!data) return { ok: false, error: "You're offline — connect to sign up." };
+      if (data.pending) return { ok: true, pending: true };
+      if (data.access_token) await setToken(data.access_token);
+      if (data.user) setUser(data.user);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: errorMessage(e) };
+    }
+  };
+
+  const logout = async () => {
+    try {
+      await mutate("POST", "/auth/logout");
+    } catch {
+      /* ignore */
+    }
+    await clearToken();
+    setUser(null);
+  };
+
+  const value = useMemo(() => ({ user, ready, login, register, logout }), [user, ready]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export const useAuth = () => useContext(Ctx);

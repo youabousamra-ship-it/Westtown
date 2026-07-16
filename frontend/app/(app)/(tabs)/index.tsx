@@ -1,0 +1,381 @@
+import { useMemo } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  FlatList,
+  ScrollView,
+  RefreshControl,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
+import {
+  Truck,
+  LogOut,
+  ChevronLeft,
+  ChevronRight,
+  AlertTriangle,
+  Phone,
+  BatteryCharging,
+  Receipt,
+  HandCoins,
+  CloudOff,
+  SlidersHorizontal,
+} from "lucide-react-native";
+
+import { useAuth } from "@/src/context/AuthContext";
+import { useLedger, trySync } from "@/src/context/LedgerContext";
+import { useNet } from "@/src/context/NetContext";
+import { SHIFTS, prettyDate, addDays, todayStr } from "@/src/lib/shifts";
+import { colors, fonts, spacing } from "@/src/theme";
+import CallRow from "@/src/components/CallRow";
+import SummaryPanel from "@/src/components/SummaryPanel";
+
+const TABS: { key: "all" | "day" | "evening" | "night"; label: string }[] = [
+  { key: "all", label: "Full Day" },
+  ...SHIFTS.map((s) => ({ key: s.key, label: s.label })),
+];
+
+export default function Dashboard() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { user, logout } = useAuth();
+  const { online, pending } = useNet();
+  const {
+    date,
+    setDate,
+    shift,
+    setShift,
+    entries,
+    summary,
+    payouts,
+    loading,
+    offline,
+    load,
+    markEntry,
+    deleteEntry,
+    deletePayout,
+    reloadRefs,
+  } = useLedger();
+
+  const isOwner = user?.role === "owner";
+  const unmarked = summary?.totals?.unmarked_count || 0;
+  const isToday = date === todayStr();
+  const shiftTitle = shift === "all" ? "Full Day Sheet" : SHIFTS.find((s) => s.key === shift)?.full;
+
+  const onRefresh = async () => {
+    await trySync();
+    await Promise.all([load(), reloadRefs()]);
+  };
+
+  const header = useMemo(
+    () => (
+      <View>
+        <View style={styles.actions}>
+          <Pressable
+            testID="start-cashcall-btn"
+            style={styles.cashCallBtn}
+            onPress={() => router.push("/(app)/wizard?mode=cash_call")}
+          >
+            <Phone size={20} color={colors.onBrand} strokeWidth={2.5} />
+            <Text style={styles.cashCallText}>CASH CALL</Text>
+          </Pressable>
+          <Pressable
+            testID="start-battery-btn"
+            style={styles.secondaryBtn}
+            onPress={() => router.push("/(app)/wizard?mode=battery")}
+          >
+            <BatteryCharging size={18} color={colors.onSurface} />
+            <Text style={styles.secondaryText}>BATTERY</Text>
+          </Pressable>
+        </View>
+        <View style={styles.actions}>
+          <Pressable testID="open-charge-btn" style={styles.thirdBtn} onPress={() => router.push("/(app)/charge")}>
+            <Receipt size={16} color={colors.onSurface2} />
+            <Text style={styles.thirdText}>CHARGE DRIVER</Text>
+          </Pressable>
+          <Pressable testID="open-payout-btn" style={styles.thirdBtn} onPress={() => router.push("/(app)/payout")}>
+            <HandCoins size={16} color={colors.onSurface2} />
+            <Text style={styles.thirdText}>CASH PAYOUT</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.sheetTitleRow}>
+          <Text style={styles.sheetTitle}>{shiftTitle}</Text>
+          <Text style={styles.count}>
+            {entries.length} {entries.length === 1 ? "entry" : "entries"}
+          </Text>
+        </View>
+      </View>
+    ),
+    [entries.length, shiftTitle, router]
+  );
+
+  return (
+    <View style={[styles.root, { paddingTop: insets.top }]}>
+      {/* Brand header */}
+      <View style={styles.topbar}>
+        <View style={styles.brandRow}>
+          <View style={styles.logo}>
+            <Truck size={20} color={colors.onBrand} strokeWidth={2.5} />
+          </View>
+          <View>
+            <Text style={styles.brandName}>WESTTOWN TOWING</Text>
+            <Text style={styles.brandSub}>{user?.name} · {user?.role}</Text>
+          </View>
+        </View>
+        <View style={styles.topActions}>
+          <Pressable testID="open-manage-btn" onPress={() => router.push("/(app)/manage")} style={styles.iconGhost}>
+            <SlidersHorizontal size={18} color={colors.onSurface} />
+          </Pressable>
+          <Pressable
+            testID="logout-btn"
+            onPress={async () => {
+              await logout();
+              router.replace("/login");
+            }}
+            style={styles.outBtn}
+          >
+            <LogOut size={14} color={colors.onSurface} />
+            <Text style={styles.outText}>OUT</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      {/* Offline / sync bar */}
+      {(!online || offline || pending > 0) && (
+        <View style={styles.offlineBar} testID="offline-bar">
+          <CloudOff size={14} color={colors.onBrand} />
+          <Text style={styles.offlineText}>
+            {online
+              ? pending > 0
+                ? `Syncing ${pending} change${pending > 1 ? "s" : ""}…`
+                : "Showing saved data"
+              : `Offline${pending > 0 ? ` · ${pending} queued` : ""} — changes save & sync later`}
+          </Text>
+        </View>
+      )}
+
+      {/* Date nav */}
+      <View style={styles.dateBar}>
+        <Pressable testID="prev-day" style={styles.navBtn} onPress={() => setDate(addDays(date, -1))}>
+          <ChevronLeft size={20} color={colors.onSurface} />
+        </Pressable>
+        <View style={styles.dateMid}>
+          <Text style={styles.dateText}>{prettyDate(date)}</Text>
+          {!isToday && (
+            <Pressable testID="today-btn" onPress={() => setDate(todayStr())}>
+              <Text style={styles.todayLink}>TODAY</Text>
+            </Pressable>
+          )}
+        </View>
+        <Pressable testID="next-day" style={styles.navBtn} onPress={() => setDate(addDays(date, 1))}>
+          <ChevronRight size={20} color={colors.onSurface} />
+        </Pressable>
+      </View>
+
+      {/* Shift tabs (horizontal scroller) */}
+      <View style={styles.shiftWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.shiftRow}
+        >
+          {TABS.map((t) => {
+            const active = shift === t.key;
+            return (
+              <Pressable
+                key={t.key}
+                testID={`shift-${t.key === "all" ? "all" : t.key}`}
+                onPress={() => setShift(t.key)}
+                style={[styles.chip, active && styles.chipActive]}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{t.label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* Unmarked banner */}
+      {unmarked > 0 && (
+        <View style={styles.banner} testID="unmarked-banner">
+          <AlertTriangle size={18} color={colors.onSurface} />
+          <Text style={styles.bannerText}>
+            {unmarked} call{unmarked > 1 ? "s" : ""} UNMARKED — mark before shift change.
+          </Text>
+        </View>
+      )}
+
+      {/* Entries list */}
+      <FlatList
+        data={entries}
+        keyExtractor={(e) => e.id}
+        renderItem={({ item }) => (
+          <CallRow entry={item} onMark={markEntry} onDelete={deleteEntry} />
+        )}
+        ListHeaderComponent={header}
+        contentContainerStyle={{
+          paddingHorizontal: spacing.lg,
+          paddingTop: spacing.md,
+          paddingBottom: insets.bottom + spacing.xxl,
+        }}
+        ListEmptyComponent={
+          <View style={styles.empty} testID="entries-empty">
+            <Text style={styles.emptyTitle}>No calls logged yet</Text>
+            <Text style={styles.emptySub}>Tap CASH CALL when the phone rings.</Text>
+          </View>
+        }
+        ListFooterComponent={
+          <View style={{ marginTop: spacing.md }}>
+            <SummaryPanel summary={summary} payouts={payouts} onDeletePayout={deletePayout} />
+          </View>
+        }
+        refreshControl={
+          <RefreshControl refreshing={loading} onRefresh={onRefresh} tintColor={colors.brand} />
+        }
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.surface },
+  topbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, flex: 1 },
+  logo: { height: 36, width: 36, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
+  brandName: { color: colors.onSurface, fontFamily: fonts.displayBlack, fontSize: 14, letterSpacing: 0.5 },
+  brandSub: { color: colors.brand, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1, marginTop: 1 },
+  topActions: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  iconGhost: {
+    height: 38,
+    width: 38,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  outBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.md,
+    height: 38,
+  },
+  outText: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 11, letterSpacing: 1 },
+  offlineBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.brandDim,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  offlineText: { color: colors.onBrand, fontFamily: fonts.displayBold, fontSize: 12 },
+  dateBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  navBtn: {
+    height: 44,
+    width: 44,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dateMid: { flex: 1, alignItems: "center" },
+  dateText: { color: colors.onSurface, fontFamily: fonts.mono, fontSize: 14 },
+  todayLink: { color: colors.brand, fontFamily: fonts.displayBold, fontSize: 11, letterSpacing: 1, marginTop: 2 },
+  shiftWrap: { borderTopWidth: 1, borderTopColor: colors.border, borderBottomWidth: 1, borderBottomColor: colors.border },
+  shiftRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, paddingVertical: spacing.sm, alignItems: "center" },
+  chip: {
+    flexShrink: 0,
+    height: 40,
+    paddingHorizontal: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  chipText: { color: colors.muted, fontFamily: fonts.displayBold, fontSize: 12, letterSpacing: 0.5 },
+  chipTextActive: { color: colors.onBrand },
+  banner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.unmarked,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  bannerText: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 13, flex: 1 },
+  actions: { flexDirection: "row", gap: spacing.sm, marginBottom: spacing.sm },
+  cashCallBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.brand,
+    height: 60,
+  },
+  cashCallText: { color: colors.onBrand, fontFamily: fonts.displayBlack, fontSize: 16, letterSpacing: 1 },
+  secondaryBtn: {
+    width: 130,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface2,
+    height: 60,
+  },
+  secondaryText: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 12, letterSpacing: 0.5 },
+  thirdBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface2,
+    height: 48,
+  },
+  thirdText: { color: colors.onSurface2, fontFamily: fonts.displayBold, fontSize: 11, letterSpacing: 0.5 },
+  sheetTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  sheetTitle: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 18 },
+  count: { color: colors.faint, fontFamily: fonts.mono, fontSize: 12 },
+  empty: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface2,
+    padding: spacing.xxl,
+    alignItems: "center",
+  },
+  emptyTitle: { color: colors.muted, fontFamily: fonts.displayBold, fontSize: 15 },
+  emptySub: { color: colors.faint, fontSize: 13, marginTop: spacing.xs },
+});

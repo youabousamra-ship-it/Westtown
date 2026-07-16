@@ -1,0 +1,25 @@
+import { Stack, Redirect } from "expo-router";
+import { useAuth } from "@/src/context/AuthContext";
+import { colors } from "@/src/theme";
+
+export default function AppLayout() {
+  const { user, ready } = useAuth();
+  if (!ready) return null;
+  if (!user) return <Redirect href="/login" />;
+
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.surface },
+      }}
+    >
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="wizard" options={{ presentation: "modal" }} />
+      <Stack.Screen name="charge" options={{ presentation: "modal" }} />
+      <Stack.Screen name="payout" options={{ presentation: "modal" }} />
+      <Stack.Screen name="manage" options={{ presentation: "modal" }} />
+      <Stack.Screen name="employee/[name]" options={{ presentation: "modal" }} />
+    </Stack>
+  );
+}

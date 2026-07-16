@@ -1,0 +1,148 @@
+{
+  "app_name": "Westtown Towing — Cash Sheet",
+  "personality": "7 Dark-First Utility DARK + 5 Brutalist Mobile (Sharp Corners/Mono)",
+  "personality_one_liner": "A high-contrast, indestructible dispatch command center built for speed, one-handed use, and zero friction in the dark.",
+  "color": {
+    "surface": "#000000",
+    "onSurface": "#FFFFFF",
+    "surfaceSecondary": "#171717",
+    "onSurfaceSecondary": "#F3F4F6",
+    "surfaceTertiary": "#262626",
+    "onSurfaceTertiary": "#E5E7EB",
+    "surfaceInverse": "#FFFFFF",
+    "onSurfaceInverse": "#000000",
+    "brand": "#F59E0B",
+    "brandPrimary": "#F59E0B",
+    "onBrandPrimary": "#000000",
+    "brandSecondary": "#D97706",
+    "onBrandSecondary": "#FFFFFF",
+    "brandTertiary": "#452C03",
+    "onBrandTertiary": "#FDE68A",
+    "success": "#16A34A",
+    "onSuccess": "#FFFFFF",
+    "warning": "#9333EA",
+    "onWarning": "#FFFFFF",
+    "error": "#DC2626",
+    "onError": "#FFFFFF",
+    "info": "#2563EB",
+    "onInfo": "#FFFFFF",
+    "border": "#333333",
+    "borderStrong": "#525252",
+    "divider": "#262626"
+  },
+  "typography": {
+    "displayFontFamily": "Archivo",
+    "textFontFamily": "Inter",
+    "monoFontFamily": "JetBrains Mono",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous touch targets (min 56pt height) but high data density. Use hard margins and thick dividers instead of soft padding.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 0,
+    "md": 0,
+    "lg": 0,
+    "pill": 0
+  },
+  "shadow_tier": "0",
+  "navigation": "bottom_tabs",
+  "icon_set": "lucide-react-native",
+  "glassmorphism": {
+    "enabled": "false",
+    "do's": [],
+    "dont's": [
+      "No glass UI. App requires sharp, opaque, high-contrast layers."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "none",
+      "android": "none",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "PIN Login",
+      "purpose": "Secure dispatcher login via 4-digit PIN.",
+      "states": {
+        "loading": "Spinner over keypad",
+        "empty": "N/A",
+        "error": "Shake animation on PIN dots + red text 'Invalid PIN'"
+      },
+      "layout": "Brand logo at top. Large, high-contrast numpad taking up the bottom 50% of the screen. Zero rounded corners on keys. Solid black background."
+    },
+    {
+      "name": "Dashboard (Cash Sheet)",
+      "purpose": "Main ledger for dispatchers to track shifts and active calls.",
+      "states": {
+        "loading": "Skeleton rows of calls",
+        "empty": "Dark empty state with a faint clipboard icon and 'No calls logged for this shift'.",
+        "error": "Red banner at top 'Sync failed. Working offline.' with a retry button."
+      },
+      "layout": "Sticky top section with Shift Tabs (Full Day/Day/Evening/Night) and date navigator. Below that: optional red 'unmarked calls' alert banner. Main content is a dense list of Call Cards. Bottom of screen: Sticky Shift-Totals summary panel layered above the bottom tab bar. Z-index layering: #000000 base, #171717 cards, sharp borders."
+    },
+    {
+      "name": "Guided Wizard (Cash Call / Battery Sale)",
+      "purpose": "Multi-step flow to log a new job efficiently.",
+      "states": {
+        "loading": "Inline spinners on 'Next' button",
+        "empty": "N/A",
+        "error": "Field-level red borders and error text."
+      },
+      "layout": "Full-screen stack. Giant typography for inputs (e.g., driver name, amount). Fixed sticky 'Next' button at the bottom (keyboard avoiding). Quick-fill preset buttons for prices/services using surfaceSecondary blocks. Use a progress bar at the very top."
+    },
+    {
+      "name": "Owner Reports",
+      "purpose": "Tab for owners to view payroll and driver balances.",
+      "states": {
+        "loading": "Skeleton tables",
+        "empty": "No data for this week.",
+        "error": "Failed to load reports."
+      },
+      "layout": "Strict list/table views adapted for mobile. Use JetBrains Mono for all numeric columns. Expandable rows (accordion) to reveal nested ledgers for Driver Balances. Export actions housed in a fixed bottom sheet or FAB."
+    }
+  ],
+  "images": {
+    "login_hero": {
+      "url": "https://images.pexels.com/photos/24343234/pexels-photo-24343234.jpeg",
+      "dark": "https://images.pexels.com/photos/24343234/pexels-photo-24343234.jpeg",
+      "alt": "Vehicles drive down a dark highway at night"
+    },
+    "empty_clipboard": {
+      "url": "https://images.pexels.com/photos/20900064/pexels-photo-20900064.jpeg",
+      "dark": "https://images.pexels.com/photos/20900064/pexels-photo-20900064.jpeg",
+      "alt": "Plain brown clipboard on a dark desk"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Strictly adhere to the user's explicit design requirements: pure black surfaces, sharp corners (border-radius: 0), and amber (#f59e0b) accents.",
+    "Use Lucide icons (lucide-react-native) per user request.",
+    "Typography: Use Archivo for headers/labels, JetBrains Mono strictly for all numbers (amounts, balances, PIN, phone numbers), and Inter/DM Sans for standard body text.",
+    "Map payment colors strictly as requested: Cash = Green (#16A34A), Card = Blue (#2563EB), Check = Purple (#9333EA), Unmarked = Red (#DC2626), Battery Sale = Amber (#F59E0B). Do not use these colors decoratively elsewhere.",
+    "Enforce large tap targets: Minimum 56pt height for all list rows and buttons because this is a dispatcher app used in fast, one-handed environments.",
+    "For the Cash Sheet, implement inline quick-mark buttons on the call rows so dispatchers don't have to open a modal just to mark payment.",
+    "Implement the 'Unmarked Calls' banner as a sticky, high-contrast red alert box below the shift tabs.",
+    "Disable glassmorphism completely. This is a brutalist, utility-first UI. Rely on solid colors (#171717 and #262626) and sharp borders (#333333) for elevation.",
+    "When creating the Multi-step Wizard, use a horizontal Z-pattern or full-screen stack approach. Keep the 'Next' / 'Submit' button sticky above the keyboard."
+  ]
+}

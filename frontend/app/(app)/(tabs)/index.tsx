@@ -121,7 +121,7 @@ export default function Dashboard() {
             <Truck size={20} color={colors.onBrand} strokeWidth={2.5} />
           </View>
           <View>
-            <Text style={styles.brandName}>WESTTOWN TOWING</Text>
+            <Text style={styles.brandName}>WEST TOWN TOWING</Text>
             <Text style={styles.brandSub}>{user?.name} · {user?.role}</Text>
           </View>
         </View>

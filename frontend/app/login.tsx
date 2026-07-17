@@ -16,7 +16,7 @@ import { Truck, Lock, Delete, MapPin, Phone } from "lucide-react-native";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, fonts, spacing } from "@/src/theme";
 
-const HERO = "https://images.pexels.com/photos/24343234/pexels-photo-24343234.jpeg";
+const HERO = require("../assets/images/login-truck.jpg");
 
 export default function Login() {
   const insets = useSafeAreaInsets();
@@ -78,7 +78,7 @@ export default function Login() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
-      <Image source={{ uri: HERO }} style={styles.hero} contentFit="cover" />
+      <Image source={HERO} style={styles.hero} contentFit="cover" />
       <View style={styles.heroTint} />
 
       <View style={[styles.content, { paddingBottom: insets.bottom + spacing.lg }]}>
@@ -88,7 +88,7 @@ export default function Login() {
             <Truck size={26} color={colors.onBrand} strokeWidth={2.5} />
           </View>
           <View>
-            <Text style={styles.brandName}>WESTTOWN TOWING</Text>
+            <Text style={styles.brandName}>WEST TOWN TOWING</Text>
             <Text style={styles.brandSub}>CASH SHEET</Text>
           </View>
         </View>
@@ -230,8 +230,8 @@ export default function Login() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surface },
-  hero: { ...StyleSheet.absoluteFillObject, opacity: 0.18 },
-  heroTint: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.55)" },
+  hero: { ...StyleSheet.absoluteFillObject, opacity: 0.45 },
+  heroTint: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.6)" },
   content: { flex: 1, paddingHorizontal: spacing.xl, paddingTop: spacing.lg },
   brandRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   logo: {

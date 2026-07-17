@@ -1,15 +1,23 @@
 import { useEffect, useState } from "react";
-import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, Platform, Linking } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { Camera } from "lucide-react-native";
+import { Camera, Bell, Check } from "lucide-react-native";
 import ScreenHeader from "@/src/components/ScreenHeader";
 import { useSettings } from "@/src/context/SettingsContext";
 import { useToast } from "@/src/context/ToastContext";
+import { storage } from "@/src/utils/storage";
+import { DEFAULT_REMINDERS, ensureNotificationPermission, getPermissionStatus, scheduleDailyReminders, cancelAllReminders } from "@/src/lib/notifications";
 import { colors, fonts, spacing } from "@/src/theme";
 
 const ACCENTS = ["#5FBB2F", "#F59E0B", "#2563EB", "#DC2626", "#9333EA", "#0EA5E9"];
+const REMINDERS_KEY = "reminders_enabled";
+const fmtTime = (h: number, m: number) => {
+  const ampm = h >= 12 ? "PM" : "AM";
+  const hh = h % 12 === 0 ? 12 : h % 12;
+  return `${hh}:${String(m).padStart(2, "0")} ${ampm}`;
+};
 
 export default function SettingsScreen() {
   const { settings, save } = useSettings();
@@ -20,11 +28,44 @@ export default function SettingsScreen() {
   const [logo, setLogo] = useState(settings.logo_base64);
   const [accent, setAccent] = useState(settings.accent_color);
   const [saving, setSaving] = useState(false);
+  const [remindersOn, setRemindersOn] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const webUnsupported = Platform.OS === "web";
 
   useEffect(() => {
     setName(settings.company_name); setPhone(settings.phone); setAddress(settings.address);
     setLogo(settings.logo_base64); setAccent(settings.accent_color);
   }, [settings]);
+
+  useEffect(() => {
+    (async () => {
+      if (webUnsupported) return;
+      const enabled = await storage.getItem(REMINDERS_KEY, false as any);
+      const perm = await getPermissionStatus();
+      setRemindersOn(!!enabled && perm.granted);
+      setBlocked(!perm.granted && !perm.canAskAgain && !!enabled);
+    })();
+  }, [webUnsupported]);
+
+  const toggleReminders = async () => {
+    if (remindersOn) {
+      await cancelAllReminders();
+      await storage.setItem(REMINDERS_KEY, false as any);
+      setRemindersOn(false); setBlocked(false);
+      toast.show("Daily reminders turned off", "info");
+      return;
+    }
+    const perm = await ensureNotificationPermission();
+    if (!perm.granted) {
+      setBlocked(!perm.canAskAgain);
+      toast.show(perm.canAskAgain ? "Notification permission needed" : "Enable notifications in Settings", "error");
+      return;
+    }
+    const ok = await scheduleDailyReminders();
+    await storage.setItem(REMINDERS_KEY, ok as any);
+    setRemindersOn(ok); setBlocked(false);
+    toast.show(ok ? "Daily reminders on" : "Could not schedule", ok ? "success" : "error");
+  };
 
   const pickLogo = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], base64: true, quality: 0.6 });
@@ -62,6 +103,35 @@ export default function SettingsScreen() {
         </View>
         <Text style={styles.hint}>Accent updates the logo/brand metadata now; full in-app recolor applies on the next app update.</Text>
 
+        <View style={styles.remCard}>
+          <View style={styles.remHead}>
+            <Bell size={18} color={colors.brand} />
+            <Text style={styles.remTitle}>DAILY REMINDERS</Text>
+            <Pressable
+              testID="reminders-toggle"
+              onPress={toggleReminders}
+              disabled={webUnsupported}
+              style={[styles.switch, remindersOn && styles.switchOn, webUnsupported && { opacity: 0.4 }]}
+            >
+              <View style={[styles.knob, remindersOn && styles.knobOn]} />
+            </Pressable>
+          </View>
+          <Text style={styles.hint}>On-device reminders (work when the app is closed, on a real build):</Text>
+          {DEFAULT_REMINDERS.map((r) => (
+            <View key={r.id} style={styles.remRow}>
+              <Check size={13} color={remindersOn ? colors.cash : colors.faint} />
+              <Text style={styles.remTime}>{fmtTime(r.hour, r.minute)}</Text>
+              <Text style={styles.remBody} numberOfLines={1}>{r.title.replace(/[☀️]/g, "").trim()}</Text>
+            </View>
+          ))}
+          {blocked && (
+            <Pressable testID="reminders-open-settings" onPress={() => Linking.openSettings()} style={styles.openSettingsBtn}>
+              <Text style={styles.openSettingsText}>OPEN SETTINGS TO ENABLE</Text>
+            </Pressable>
+          )}
+          {webUnsupported && <Text style={styles.hint}>Notifications only work on the phone app, not the web preview.</Text>}
+        </View>
+
         <Pressable testID="settings-save-btn" onPress={onSave} disabled={saving} style={styles.saveBtn}>
           {saving ? <ActivityIndicator color={colors.onBrand} /> : <Text style={styles.saveText}>SAVE SETTINGS</Text>}
         </Pressable>
@@ -93,6 +163,18 @@ const styles = StyleSheet.create({
   swatch: { width: 44, height: 44, borderWidth: 2, borderColor: colors.border },
   swatchOn: { borderColor: colors.onSurface },
   hint: { color: colors.faint, fontSize: 11 },
+  remCard: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2, padding: spacing.md, gap: spacing.sm },
+  remHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  remTitle: { flex: 1, color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 13, letterSpacing: 1 },
+  switch: { width: 52, height: 30, borderRadius: 15, backgroundColor: colors.border, padding: 3, justifyContent: "center" },
+  switchOn: { backgroundColor: colors.brand },
+  knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.surface },
+  knobOn: { alignSelf: "flex-end", backgroundColor: colors.onBrand },
+  remRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  remTime: { color: colors.onSurface, fontFamily: fonts.monoBold, fontSize: 12, width: 68 },
+  remBody: { flex: 1, color: colors.muted, fontSize: 12 },
+  openSettingsBtn: { borderWidth: 1, borderColor: colors.brand, height: 44, alignItems: "center", justifyContent: "center", marginTop: 4 },
+  openSettingsText: { color: colors.brand, fontFamily: fonts.displayBold, fontSize: 12, letterSpacing: 0.5 },
   saveBtn: { backgroundColor: colors.brand, height: 56, alignItems: "center", justifyContent: "center", marginTop: spacing.sm },
   saveText: { color: colors.onBrand, fontFamily: fonts.displayBold, fontSize: 15, letterSpacing: 1 },
 });

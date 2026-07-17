@@ -96,7 +96,12 @@ Added and tested (31/31 backend + full frontend E2E, iteration_4):
   suggested prompts. Q&A stored in ai_chats.
 - Note: AI uses the Emergent universal key (balance top-up via Profile → Universal Key).
 
-### Still open / next
-- Weekly AAA scorecard: DONE via native Share/Export button on the Scorecard screen (text report
-  shared through the phone's share sheet — iMessage/email/WhatsApp; works on device build, not web preview).
-- Emergent push notifications for punch-in/AAA reminders (needs deploy + build).
+### Reminders / notifications
+- **On-device daily reminders** (expo-notifications, local — no Firebase/server): morning 7:00 AM
+  (truck checks + AAA surveys) and end-of-shift at 5 PM / 7 PM / 9 PM / 1 AM (turn in cash, paperwork,
+  clean cab). Toggle + permission flow + "Open Settings" fallback in Company Settings screen; enabled
+  flag persisted; schedules are idempotent (cancel-all then reschedule). Lib: src/lib/notifications.ts.
+  NOTE: only fires on a real dev/production BUILD — not Expo Go or web preview (informed user).
+- expo-notifications plugin added to app.json.
+- Weekly AAA scorecard: DONE via native Share/Export button on the Scorecard screen.
+- (Deferred) Emergent server push (broadcast to phones) — needs google-services.json + deploy/build.

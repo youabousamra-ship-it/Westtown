@@ -86,3 +86,16 @@ Added and tested (31/31 backend + full frontend E2E, iteration_4):
   per-truck MPG, fuel-theft anomaly flags; deliveries/station-paid fills feed P&L (cascade-delete).
 - New Driver Training (/training): 28-item one-on-one checklist (7 categories), per-trainee progress
   %, trainer+date stamps, MARK GRADUATED. Owner-only delete.
+
+## Expansion Batch 4 (2026-07-17) — tested & passing (iteration_7)
+- **CRM** (/customers): retail customers + dealer/body_shop/police/aaa accounts; search by name/phone;
+  per-customer tow history + total spent (matched on customer_phone digits); owner-only delete.
+- **AI Assistant** (/ai/ask, owner-only): Claude Sonnet 4.6 via emergentintegrations + EMERGENT_LLM_KEY.
+  Answers grounded on live business-data JSON (month sales/expenses/profit, revenue by driver, unpaid/
+  unturned cash, driver balances, trucks+alerts+month costs, storage, diesel tank). Chat screen w/
+  suggested prompts. Q&A stored in ai_chats.
+- Note: AI uses the Emergent universal key (balance top-up via Profile → Universal Key).
+
+### Still open / next
+- Weekly AAA scorecard email/report (needs an email integration — Resend/SendGrid — provider TBD by user).
+- Emergent push notifications for punch-in/AAA reminders (needs deploy + build).

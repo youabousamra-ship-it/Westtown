@@ -9,9 +9,9 @@ import {
   RefreshControl,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import {
-  Truck,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -59,7 +59,6 @@ export default function Dashboard() {
     reloadRefs,
   } = useLedger();
 
-  const isOwner = user?.role === "owner";
   const unmarked = summary?.totals?.unmarked_count || 0;
   const isToday = date === todayStr();
   const shiftTitle = shift === "all" ? "Full Day Sheet" : SHIFTS.find((s) => s.key === shift)?.full;
@@ -117,13 +116,14 @@ export default function Dashboard() {
       {/* Brand header */}
       <View style={styles.topbar}>
         <View style={styles.brandRow}>
-          <View style={styles.logo}>
-            <Truck size={20} color={colors.onBrand} strokeWidth={2.5} />
-          </View>
-          <View>
-            <Text style={styles.brandName}>WEST TOWN TOWING</Text>
-            <Text style={styles.brandSub}>{user?.name} · {user?.role}</Text>
-          </View>
+          <Image
+            source={require("../../../assets/images/logo-mark.png")}
+            style={styles.headerLogo}
+            contentFit="contain"
+          />
+          <Text style={styles.brandSub} numberOfLines={1}>
+            {user?.name} · {user?.role}
+          </Text>
         </View>
         <View style={styles.topActions}>
           <Pressable testID="open-manage-btn" onPress={() => router.push("/(app)/manage")} style={styles.iconGhost}>
@@ -249,7 +249,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },
-  brandRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, flex: 1 },
+  brandRow: { flexDirection: "column", gap: 2, flex: 1 },
+  headerLogo: { width: 150, height: 40 },
   logo: { height: 36, width: 36, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
   brandName: { color: colors.onSurface, fontFamily: fonts.displayBlack, fontSize: 14, letterSpacing: 0.5 },
   brandSub: { color: colors.brand, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1, marginTop: 1 },

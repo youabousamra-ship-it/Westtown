@@ -36,6 +36,7 @@ def square_on_black(im, size, scale):
     return canvas
 
 square_on_black(emblem, 1024, 0.98).save(f"{DST}/icon.png")
+emblem.save(f"{DST}/logo-mark.png")
 square_on_black(emblem, 1024, 0.72).save(f"{DST}/adaptive-icon.png")
 square_on_black(emblem, 512, 0.98).save(f"{DST}/favicon.png")
 print("icon.png / adaptive-icon.png / favicon.png saved; emblem size", emblem.size)

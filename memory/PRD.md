@@ -68,6 +68,21 @@ Added and tested (31/31 backend + full frontend E2E, iteration_4):
   Screen: truck picker, tap-to-fail checklist, history.
 
 ### Backlog / Next
-- Fuel management (fuel card, MPG, theft alerts); CRM (repeat customers, dealers, agencies).
+- CRM (repeat customers, dealers, body shops, police agencies, customer history).
 - AI queries ("How profitable was Truck 12?") — needs integration_expert + LLM (model TBD by user).
-- Refactor: split server.py (~1320 lines) into per-domain routers.
+- Emergent push notifications for reminders (needs deploy + iOS/Android build to test).
+- Refactor: split server.py into per-domain routers.
+
+## Expansion Batch 2 & 3 (2026-07-17) — tested & passing (iteration_5, iteration_6)
+- Custom date-range sales + P&L (Analytics Custom chip; monthly buckets when range >92 days).
+- Driver Reminders (/reminders, seeded 34/17 categories): editable screen + daily AAA bar (goal 90%).
+- Punch-in prompt: clocking an employee IN pops a truck-check + AAA modal w/ Start Inspection.
+- Driver Scorecard (/scorecard): weekly auto metrics (calls/revenue/complaints/inspections) + owner
+  manual metrics (AAA %, on-time %, response, damage, cleanliness); company AAA vs 90% goal.
+- Today's Snapshot owner card on Dashboard (/dashboard/snapshot): revenue, calls, unturned cash,
+  on-the-clock, trucks needing attention, open complaints.
+- Fuel Management (/fuel*): on-site 1000-gal diesel tank (gauge + low<25% alert) + station accounts
+  (Amoco N Ballenger gas, Amoco W Court diesel, Marathon N Saginaw diesel). Deliveries + truck fills,
+  per-truck MPG, fuel-theft anomaly flags; deliveries/station-paid fills feed P&L (cascade-delete).
+- New Driver Training (/training): 28-item one-on-one checklist (7 categories), per-trainee progress
+  %, trainer+date stamps, MARK GRADUATED. Owner-only delete.

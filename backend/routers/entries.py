@@ -1,0 +1,148 @@
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from typing import Optional, List, Any, Dict
+from datetime import datetime, timezone, timedelta, date as ddate
+from pydantic import BaseModel
+from core import *  # noqa
+
+router = APIRouter()
+
+
+@router.get("/entries")
+async def get_entries(date: str, shift: str = "all", u: dict = Depends(get_current_user)):
+    q = {"company_id": COMPANY, "date": date}
+    if shift and shift != "all":
+        q["shift"] = shift
+    rows = await db.entries.find(q, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    return [entry_public(e) for e in rows]
+
+
+@router.post("/entries")
+async def create_entry(body: EntryIn, u: dict = Depends(get_current_user)):
+    doc = body.dict()
+    s = await db.settings.find_one({"id": "settings"}, {"_id": 0}) or DEFAULT_SETTINGS
+    tax_rate = float(s.get("sales_tax_pct") or 0.06)
+    dh_rate = float(s.get("deadhead_rate") or 3.5)
+    base = float(doc["base_amount"] if doc.get("base_amount") is not None else doc.get("amount") or 0)
+    deadhead_amount = round(float(doc.get("deadhead_miles") or 0) * dh_rate, 2)
+    addons = (float(doc.get("extra_equipment") or 0) + float(doc.get("second_truck") or 0)
+              + float(doc.get("tire_plug") or 0) + deadhead_amount)
+    subtotal = round(base + addons, 2)
+    tax_amount = round(subtotal * tax_rate, 2) if doc.get("tax_applied") else 0.0
+    doc["base_amount"] = round(base, 2)
+    doc["deadhead_amount"] = deadhead_amount
+    doc["tax_amount"] = tax_amount
+    doc["amount"] = round(subtotal + tax_amount, 2)
+    doc.update({
+        "id": new_id(), "company_id": COMPANY, "payment_method": None, "status": "open",
+        "turned_in": False, "created_by": u["name"], "created_at": now_iso(),
+    })
+    await db.entries.insert_one(doc)
+    return entry_public(doc)
+
+
+@router.patch("/entries/{eid}")
+async def patch_entry(eid: str, body: EntryPatch, u: dict = Depends(get_current_user)):
+    upd: Dict[str, Any] = {}
+    if body.payment_method is not None:
+        upd["payment_method"] = body.payment_method
+        upd["status"] = "paid"
+    if body.status is not None:
+        upd["status"] = body.status
+        if body.status == "open":
+            upd["payment_method"] = None
+    if body.turned_in is not None:
+        upd["turned_in"] = body.turned_in
+    if body.amount is not None:
+        upd["amount"] = body.amount
+    upd["updated_at"] = now_iso()
+    r = await db.entries.find_one_and_update({"id": eid, "company_id": COMPANY}, {"$set": upd})
+    if not r:
+        raise HTTPException(404, "Entry not found")
+    e = await db.entries.find_one({"id": eid}, {"_id": 0})
+    return entry_public(e)
+
+
+@router.delete("/entries/{eid}")
+async def delete_entry(eid: str, u: dict = Depends(get_current_user)):
+    await db.entries.delete_one({"id": eid, "company_id": COMPANY})
+    return {"ok": True}
+
+
+@router.get("/summary")
+async def summary(date: str, shift: str = "all", u: dict = Depends(get_current_user)):
+    q = {"company_id": COMPANY, "date": date}
+    if shift and shift != "all":
+        q["shift"] = shift
+    rows = await db.entries.find(q, {"_id": 0}).to_list(5000)
+    active = [e for e in rows if e.get("status") != "canceled"]
+    cash = [e for e in active if e.get("payment_method") == "cash"]
+    card = [e for e in active if e.get("payment_method") == "card"]
+    check = [e for e in active if e.get("payment_method") == "check"]
+    amt = lambda arr: round(sum(float(e.get("amount") or 0) for e in arr), 2)
+    card_total = amt(card)
+    s = await db.settings.find_one({"id": "settings"}, {"_id": 0}) or DEFAULT_SETTINGS
+    card_fee_pct = float(s.get("card_fee_pct") or 0.04)
+    totals = {
+        "total_sales": amt(active),
+        "cash_total": amt(cash),
+        "card_total": card_total,
+        "check_total": amt(check),
+        "card_fee_total": round(card_total * card_fee_pct, 2),
+        "card_charged_total": round(card_total * (1 + card_fee_pct), 2),
+        "battery_total": amt([e for e in active if e.get("entry_type") == "battery"]),
+        "cash_call_total": amt([e for e in active if e.get("entry_type") == "cash_call"]),
+        "unmarked_count": len([e for e in rows if e.get("status") == "open"]),
+        "canceled_count": len([e for e in rows if e.get("status") == "canceled"]),
+        "owed_total": amt([e for e in cash if not e.get("turned_in")]),
+        "turned_in_total": amt([e for e in cash if e.get("turned_in")]),
+        "tax_collected": round(sum(float(e.get("tax_amount") or 0) for e in active), 2),
+        "addons_total": round(sum(
+            float(e.get("extra_equipment") or 0) + float(e.get("second_truck") or 0)
+            + float(e.get("tire_plug") or 0) + float(e.get("deadhead_amount") or 0) for e in active), 2),
+    }
+    drivers: Dict[str, dict] = {}
+    for e in active:
+        d = drivers.setdefault(e["driver_name"], {"driver_name": e["driver_name"], "sales": 0.0, "owes": 0.0})
+        d["sales"] += float(e.get("amount") or 0)
+        if e.get("payment_method") == "cash" and not e.get("turned_in"):
+            d["owes"] += float(e.get("amount") or 0)
+    provs: Dict[str, float] = {}
+    for e in active:
+        p = e.get("provider") or ""
+        if p:
+            provs[p] = provs.get(p, 0) + float(e.get("amount") or 0)
+    return {
+        "totals": totals,
+        "drivers": [{"driver_name": k, "sales": round(v["sales"], 2), "owes": round(v["owes"], 2)}
+                    for k, v in sorted(drivers.items())],
+        "providers": [{"provider": k, "total": round(v, 2)} for k, v in sorted(provs.items(), key=lambda x: -x[1])],
+    }
+
+
+@router.get("/payouts")
+async def get_payouts(date: str, shift: str = "all", u: dict = Depends(get_current_user)):
+    q = {"company_id": COMPANY, "date": date}
+    if shift and shift != "all":
+        q["shift"] = shift
+    rows = await db.payouts.find(q, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    return rows
+
+
+@router.post("/payouts")
+async def create_payout(body: PayoutIn, u: dict = Depends(get_current_user)):
+    doc = body.dict()
+    doc.update({"id": new_id(), "company_id": COMPANY, "created_at": now_iso()})
+    await db.payouts.insert_one(doc)
+    if body.payout_type == "loan" and body.recipient.strip():
+        await db.charges.insert_one({
+            "id": new_id(), "company_id": COMPANY, "driver_name": body.recipient.strip(),
+            "charge_type": "loan", "description": body.description or "Cash loan",
+            "amount": body.amount, "date": body.date, "created_at": now_iso(),
+        })
+    return clean(doc)
+
+
+@router.delete("/payouts/{pid}")
+async def delete_payout(pid: str, u: dict = Depends(get_current_user)):
+    await db.payouts.delete_one({"id": pid, "company_id": COMPANY})
+    return {"ok": True}

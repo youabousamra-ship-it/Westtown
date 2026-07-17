@@ -231,7 +231,9 @@ CHARGE_TYPES = ("equipment", "damage", "adjustment", "loan")
 
 
 async def _balances():
-    rows = await db.charges.find({"company_id": COMPANY}, {"_id": 0}).to_list(10000)
+    rows = await db.charges.find({"company_id": COMPANY},
+                                 {"_id": 0, "id": 1, "driver_name": 1, "charge_type": 1,
+                                  "amount": 1, "date": 1, "description": 1}).to_list(10000)
     byd: Dict[str, dict] = {}
     for c in rows:
         d = byd.setdefault(c["driver_name"], {"driver_name": c["driver_name"], "charges": 0.0, "payments": 0.0, "ledger": []})
@@ -263,7 +265,9 @@ async def _employee_stats(name: str):
 
 
 async def _driver_balance(name: str):
-    rows = await db.charges.find({"company_id": COMPANY, "driver_name": name}, {"_id": 0}).to_list(5000)
+    rows = await db.charges.find({"company_id": COMPANY, "driver_name": name},
+                                 {"_id": 0, "id": 1, "driver_name": 1, "charge_type": 1,
+                                  "amount": 1, "date": 1, "description": 1}).to_list(5000)
     bal = sum((float(c.get("amount") or 0) if c["charge_type"] != "payment" else -float(c.get("amount") or 0))
               for c in rows)
     ledger = sorted([{"id": c["id"], "date": c.get("date"), "charge_type": c["charge_type"],
@@ -598,13 +602,18 @@ async def _ai_context() -> dict:
     m_end = today.isoformat()
 
     async def _totals(sf: str, ef: str) -> dict:
-        es = await db.entries.find({"company_id": COMPANY, "date": {"$gte": sf, "$lte": ef},
-                                    "status": {"$ne": "canceled"}}, {"_id": 0, "amount": 1}).to_list(50000)
-        xs = await db.expenses.find({"company_id": COMPANY, "date": {"$gte": sf, "$lte": ef}},
-                                    {"_id": 0, "amount": 1}).to_list(20000)
-        sales = round(sum(float(e.get("amount") or 0) for e in es), 2)
-        exp = round(sum(float(x.get("amount") or 0) for x in xs), 2)
-        return {"from": sf, "to": ef, "sales": sales, "calls": len(es),
+        agg = await db.entries.aggregate([
+            {"$match": {"company_id": COMPANY, "date": {"$gte": sf, "$lte": ef}, "status": {"$ne": "canceled"}}},
+            {"$group": {"_id": None, "sales": {"$sum": "$amount"}, "calls": {"$sum": 1}}},
+        ]).to_list(1)
+        xagg = await db.expenses.aggregate([
+            {"$match": {"company_id": COMPANY, "date": {"$gte": sf, "$lte": ef}}},
+            {"$group": {"_id": None, "exp": {"$sum": "$amount"}}},
+        ]).to_list(1)
+        sales = round(float(agg[0]["sales"]) if agg else 0.0, 2)
+        calls = int(agg[0]["calls"]) if agg else 0
+        exp = round(float(xagg[0]["exp"]) if xagg else 0.0, 2)
+        return {"from": sf, "to": ef, "sales": sales, "calls": calls,
                 "expenses": exp, "net_profit": round(sales - exp, 2)}
 
     # multi-period totals so the assistant can answer about any common range
@@ -620,7 +629,9 @@ async def _ai_context() -> dict:
         "last_month": await _totals(lm_s, lm_e),
     }
     ents = await db.entries.find({"company_id": COMPANY, "date": {"$gte": m_start, "$lte": m_end},
-                                  "status": {"$ne": "canceled"}}, {"_id": 0}).to_list(50000)
+                                  "status": {"$ne": "canceled"}},
+                                 {"_id": 0, "driver_name": 1, "amount": 1, "payment_method": 1,
+                                  "turned_in": 1, "date": 1, "ticket": 1, "customer_phone": 1}).to_list(50000)
     amt = lambda a: round(sum(float(e.get("amount") or 0) for e in a), 2)
     sales = amt(ents)
     # by driver
@@ -637,7 +648,8 @@ async def _ai_context() -> dict:
                "ticket": e.get("ticket"), "phone": e.get("customer_phone")}
               for e in ents if e.get("payment_method") == "cash" and not e.get("turned_in")]
     # expenses this month by category
-    exps = await db.expenses.find({"company_id": COMPANY, "date": {"$gte": m_start, "$lte": m_end}}, {"_id": 0}).to_list(20000)
+    exps = await db.expenses.find({"company_id": COMPANY, "date": {"$gte": m_start, "$lte": m_end}},
+                                  {"_id": 0, "category": 1, "amount": 1, "truck_id": 1}).to_list(20000)
     exp_by_cat: Dict[str, float] = {}
     exp_by_truck: Dict[str, float] = {}
     for x in exps:
@@ -660,7 +672,8 @@ async def _ai_context() -> dict:
     storage = await db.storage.find({"company_id": COMPANY, "status": "stored"}, {"_id": 0}).to_list(2000)
     storage = [_storage_enrich(s) for s in storage]
     # fuel tank
-    logs = await db.fuel_logs.find({"company_id": COMPANY}, {"_id": 0}).to_list(50000)
+    logs = await db.fuel_logs.find({"company_id": COMPANY},
+                                   {"_id": 0, "gallons": 1, "kind": 1, "source": 1}).to_list(50000)
     src = await db.fuel_sources.find_one({"company_id": COMPANY, "kind": "tank"}, {"_id": 0})
     tank_level = 0.0
     if src:

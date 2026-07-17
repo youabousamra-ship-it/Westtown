@@ -1,0 +1,30 @@
+{
+  "summary": "Iteration 10 — Regression test for deployment-readiness query optimizations in /app/backend/core.py (aggregation-based _totals in _ai_context + field projections on _balances, _driver_balance, _ai_context's entries/expenses/fuel_logs fetches). Wrote /app/backend/tests/test_query_optimization_regression.py with 9 focused tests. Result: 9/9 PASS in 12s. Verified: (a) /api/analytics day/week/month returns total_sales, calls, tax_collected, addons_total, deadhead_total, card_fee_total, by_driver/by_service/by_provider, and pnl (owner). Seeded a taxed+deadhead entry (base 100 + equip 20 + 2nd truck 50 + plug 15 + deadhead 10mi*3.5=35 => subtotal 220, tax 13.20, total 233.20) and confirmed all totals updated with correct deltas (tax +13.20, deadhead +35, addons +120). (b) /api/balances math correct after seeding 2 charges (equipment 40, damage 25) + 1 payment (15): row shows charges=65, payments=15, balance=50, total_outstanding delta=+50; ledger has all 5 projected fields (id, date, charge_type, description, amount). (c) /api/employees/profile driver balance = 50 with 3 ledger entries — projection intact. (d) /api/dashboard/snapshot returns all 8 required keys with correct date. (e) /api/ai/ask made EXACTLY ONE call (~8s) with owner token — 200 OK, non-empty answer, and the answer text contained today's ground-truth sales figure (verified aggregation path did not silently return zero). (f) /api/fuel/summary: created ZZTEST delivery 100 gal + fill 30 gal on On-site Tank; tank level net change = +70 gal exactly (matches delivery - fill). Cleanup: all ZZTEST_* entries/expenses/fuel_logs deleted via API DELETE; leftover ZZTEST charges (no DELETE endpoint exists for charges) removed via direct DB cleanup. No ZZTEST data remains in DB.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": [], "react_native_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_query_optimization_regression.py",
+    "/app/test_reports/pytest/pytest_query_optimization.xml"
+  ],
+  "action_items": [
+    "No action needed — query optimizations are behavior-neutral. All computed values (analytics totals, driver balances, dashboard snapshot, fuel tank level, AI grounded answer) match manually created datasets and prior iteration_9 semantics.",
+    "Optional: consider adding a DELETE /api/charges/{id} endpoint. Currently charges (including test payments) cannot be removed via the API, forcing DB-level cleanup for tests. Not a regression from this change — pre-existing gap.",
+    "Optional: /api/ai/ask endpoint depends on `os.environ['EMERGENT_LLM_KEY']`; the aggregation-based _ai_context still hits db.entries with a projection, db.expenses with a projection, and db.fuel_logs with a projection — all confirmed working. No behavior change vs. iteration_9."
+  ],
+  "critical_code_review_comments": [
+    "Query optimizations in _ai_context._totals are correctly written: $match uses company_id + date range + status!=canceled, matching the pre-refactor Python filter exactly. $sum on '$amount' aggregates float amounts the same way sum() did in Python (with proper null coalescing at driver level, but note that if amount is null in DB, $sum treats it as 0 — same as `float(e.get('amount') or 0)`). Behavior-neutral.",
+    "Projections on _balances/_driver_balance include exactly the 5 fields consumed (id, driver_name, charge_type, amount, date, description). Verified via /api/balances and /api/employees/profile — ledger objects still populate all 5 keys correctly.",
+    "The projection on _ai_context's this-month entries fetch (driver_name, amount, payment_method, turned_in, date, ticket, customer_phone) covers every downstream key used in the function (revenue_by_driver, unpaid_invoices_unturned_cash). No missing field bug.",
+    "core.py is still 858 lines — same code-review comment as iteration_9 (recommend splitting into db.py, security.py, models/, helpers/, seed.py). Not blocking, but the __all__ list continues to grow risk of silent-missing-symbol regressions as seen with `os` in ai.py last iteration.",
+    "/api/charges has POST but no DELETE — makes automated test cleanup awkward. Consider adding DELETE /api/charges/{id} restricted to owner."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_query_optimization_regression.py (new — 9 regression tests, ~12s runtime, self-cleaning where DELETE endpoints exist)"
+  ],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "n/a (backend-only per request)"},
+  "seed_data_creation": "Test fixtures created: ZZTEST_DRIVER_QO entries (3 total: one taxed+deadhead 233.20, one cash-unturned 150, one card 80), ZZTEST charges (2 charges + 1 payment for that driver), ZZTEST supplies expense (40), ZZTEST fuel delivery (100 gal) + fill (30 gal) on On-site Tank. All cleaned up post-run (entries/expenses/fuel_logs via API DELETE; charges via DB cleanup because no DELETE endpoint exists). Verified 0 ZZTEST rows remain in entries/charges/expenses/fuel_logs/fuel_sources/employees/users.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Query optimizations in /app/backend/core.py (aggregation for _ai_context._totals + projections on _balances/_driver_balance/_ai_context fetches) are confirmed behavior-neutral against iteration_9 semantics. The canonical smoke test is /app/backend/tests/test_query_optimization_regression.py (9 tests, ~12s). Combine with /app/backend/tests/test_refactor_regression.py (88 tests) for full backend coverage. AI /ai/ask remains rate-sensitive — this test made exactly ONE call. Note: /api/charges has no DELETE endpoint; test cleanup for charges must use direct DB access. Owner PINs 9298/2626 unchanged.",
+  "rca_of_issue": "N/A — no bugs found. Aggregation and projection changes preserve exact numeric behavior. Verified via delta assertions (pre-seed snapshot vs. post-seed snapshot must equal known seed amounts) rather than absolute values, so tests are DB-state independent."
+}

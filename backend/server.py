@@ -1378,7 +1378,6 @@ async def scorecard(date_from: str, date_to: str, u: dict = Depends(get_current_
 # ----------------------------- new-driver training -----------------------------
 TRAINING_CHECKLIST = [
     ("Orientation", "Reviewed company policies, rules & expectations"),
-    ("Orientation", "Completed hire paperwork (W-4 / I-9)"),
     ("Orientation", "Issued uniform, ID and safety gear"),
     ("Orientation", "Set up app login / PIN and confirmed access"),
     ("Orientation", "Collected emergency contact & license/DOT info"),

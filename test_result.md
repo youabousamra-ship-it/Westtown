@@ -101,3 +101,129 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+
+user_problem_statement: "Expand West Town Towing app: extended Fleet management (engine hours, assigned driver, insurance/registration/DOT/service expirations, alerts), Maintenance module (oil/tires/repair with parts+labor cost, mechanic, notes, receipt photos, feeds P&L), Owner Dashboard aggregations (revenue by driver/call-type, unturned cash, profit margin, trucks needing attention), Storage Yard management (location, daily fees, lien tracking, release), Safety & Compliance daily truck inspections."
+
+backend:
+  - task: "Fleet extended fields + /fleet/alerts"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Added engine_hours, assigned_driver, insurance/registration/dot expiry, last/next service dates to Truck. New GET /fleet/alerts computes oil-due (mileage) and expiring docs (<=30d or expired). Verified via curl."
+  - task: "Maintenance module (/maintenance GET/POST/DELETE)"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "POST logs service (parts_cost+labor_cost=total_cost), auto-creates an expense feeding P&L, updates truck last_service_date/mileage/next_service_date. Costs hidden from dispatchers. DELETE owner-only. Verified via curl."
+  - task: "Storage Yard (/storage GET/POST/PATCH/DELETE)"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Vehicle intake with location, daily_rate, reason, entry photo, lien_status. Enriched with days_stored + accrued_fee. PATCH release/lien. DELETE owner-only. Verified via curl."
+  - task: "Safety inspections (/inspections GET/POST/DELETE)"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Daily checklist (10 items), passed computed from failed items. Verified meta via curl."
+  - task: "Analytics aggregations (by_driver, by_service, unpaid_total, fleet_attention, profit_margin)"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Extended /analytics with revenue by driver + call type, unturned cash total, fleet attention count, and P&L profit_margin. Verified via curl."
+
+frontend:
+  - task: "Fleet screen: new fields, alert badges, maintenance/expenses tabs"
+    implemented: true
+    working: "NA"
+    file: "frontend/app/(app)/fleet.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Added expiration/driver/engine-hours fields to form, client-side alert badges, expandable SERVICE panel with Maintenance (all users) + Expenses (owner) tabs."
+  - task: "Storage Yard screen"
+    implemented: true
+    working: "NA"
+    file: "frontend/app/(app)/storage.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Intake form, ON LOT/ALL filter, accruing total, expandable card with lien pills + release + delete. Renders correctly (screenshot)."
+  - task: "Safety inspections screen"
+    implemented: true
+    working: "NA"
+    file: "frontend/app/(app)/safety.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Truck picker, driver, tap-to-fail checklist, notes, submit; history list with pass/fail."
+  - task: "Analytics: attention banner, unturned cash, by-driver/by-call-type panels, profit margin"
+    implemented: true
+    working: "NA"
+    file: "frontend/app/(app)/analytics.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Added fleet attention banner (taps to Fleet), UNTURNED CASH stat, REVENUE BY DRIVER + REVENUE BY CALL TYPE panels, profit margin row in P&L."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.1"
+  test_sequence: 0
+
+test_plan:
+  current_focus:
+    - "Fleet extended fields + /fleet/alerts"
+    - "Maintenance module (/maintenance GET/POST/DELETE)"
+    - "Storage Yard (/storage GET/POST/PATCH/DELETE)"
+    - "Analytics aggregations (by_driver, by_service, unpaid_total, fleet_attention, profit_margin)"
+    - "Fleet screen: new fields, alert badges, maintenance/expenses tabs"
+    - "Storage Yard screen"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+    - agent: "main"
+      message: "Implemented Fleet expansion, Maintenance, Storage Yard, Safety inspections, and Owner Dashboard aggregations. Backend verified via curl (all endpoints 200). Please test the new backend endpoints and the new/updated frontend flows. Owner PIN 9298, dispatcher can be registered. IMPORTANT: dispatchers must NOT see maintenance costs or expenses (owner-only). Auto-created expense from maintenance should feed P&L."

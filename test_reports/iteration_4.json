@@ -1,0 +1,47 @@
+{
+  "summary": "West Town Towing (Dispatch Tracker) — comprehensive backend + frontend regression on the NEW features shipped this iteration: extended Fleet fields, /fleet/alerts, Maintenance module (+ auto-expense + truck update), Storage Yard (days_stored/accrued_fee/lien/release), Safety Inspections (10-item checklist w/ failed_items), and Analytics extensions (by_driver, by_service, unpaid_total, fleet_attention, pnl.profit_margin). BACKEND: 31/31 pytest tests pass (100%) — 21 regression from prior iteration + 10 brand-new in test_new_features.py covering: truck new-fields CRUD, fleet alerts (oil-due, insurance soon, dot expired all detected), maintenance creates expense with source='maintenance' + updates truck last_service_date/mileage/next_service_date, dispatcher role stripping (parts_cost/labor_cost/total_cost absent from GET /maintenance for dispatcher), owner-only DELETE /maintenance (403 for dispatcher), owner-only GET /expenses (403 for dispatcher), storage lifecycle (days_stored ≥ elapsed days, accrued_fee = days*rate, lien PATCH, release sets status+release_date, stored_count/accruing_total in list), inspection pass (all true) & fail (failed_items = {Brakes, Horn}, passed=false), and analytics with by_driver/by_service/unpaid_total/fleet_attention/pnl.profit_margin. FRONTEND (mobile 390x844): PIN 9298 login → More hub → all 4 new/updated screens (Fleet, Storage, Safety, Analytics) render and integrate with backend. Storage: added a vehicle, expanded row, changed lien to 'notice_sent', released, deleted. Safety: submitted an inspection with 2 failing items and deleted. Fleet: added truck with all NEW fields (engine_hours, assigned_driver, insurance_expiry, registration_expiry, dot_expiry, next_service_date) — screenshot shows 'INSURANCE 19d', 'DOT EXPIRED', and 'SERVICE 14d' alert badges rendering correctly on the truck row, confirming the fleet alerts feature end-to-end. Opened SERVICE panel → Maintenance tab → 'LOG SERVICE' created a maintenance row that renders in the list. Analytics: /analytics?period=month P&L panel visible with profit_margin (owner). by-driver-panel and by-service-panel are correctly hidden when their arrays are empty (fresh DB, no month data) — this is expected conditional rendering (analytics.tsx L122/L131). No red screen errors, no console/page errors during the new-feature flows. Only remaining warning is the pre-existing react-native-web `pointerEvents` deprecation (carried over from prior iterations, non-blocking).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "react-native-web pointerEvents", "issue": "Deprecation warning 'props.pointerEvents is deprecated. Use style.pointerEvents' still printed on load (carried over from prior iterations). Non-blocking. Reference: any component/library still passing pointerEvents as prop instead of style."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_new_features.py",
+    "/app/backend/tests/test_westtown_backend.py",
+    "/app/test_reports/pytest/pytest_results.xml",
+    "/app/test_reports/pytest/pytest_new_features.xml"
+  ],
+  "action_items": [
+    "Optional: migrate remaining `pointerEvents` prop usages to `style.pointerEvents` to silence the react-native-web deprecation warning.",
+    "Optional (from prior iterations, still open): PATCH /trucks and PATCH /employees still take the full In-model (not a Patch model with Optional fields). A partial-update call risks clobbering fields with defaults. Same for wage_per_hour (a dispatcher's PATCH /employees still lands on the general handler; server strips wage on write for non-owner but ownership check on the endpoint itself would be cleaner)."
+  ],
+  "critical_code_review_comments": [
+    "server.py is now ~1320 lines — over the 700-line guideline. Consider splitting into routers (auth, entries, analytics, fleet, maintenance, storage, inspections, employees, expenses, settings) for maintainability.",
+    "POST /maintenance auto-creates an expense but DELETE /maintenance/{id} does NOT delete the paired expense (or mark it inactive). This can double-count if a maintenance record is deleted and re-created, or leave an orphan expense in P&L. Recommend either cascading delete of the source='maintenance' expense with matching truck_id/date/amount, or storing expense_id on the maintenance record for a clean cascade.",
+    "_storage_enrich adds `days_stored = elapsed + 1 if still stored` — this counts the entry day as a chargeable day (common in impound yards) but this policy is not documented. Confirm business intent (e.g., a car entered today and still on lot shows 1d/1x rate).",
+    "PATCH /storage does not validate lien_status transitions or `status` values (any string accepted). Adding a Literal[...] typing would prevent typos from silently writing bad states.",
+    "POST /trucks and PATCH /trucks are open to any authenticated user (dispatcher can create/edit trucks). Only DELETE is owner-gated. Confirm this matches intended policy for a dispatcher.",
+    "DELETE /inspections is open to any authenticated user (not owner-only) — a dispatcher can delete another driver's inspection record. Consider role-gating if inspections are compliance/audit records."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_new_features.py (new — 10 tests)",
+    "/app/test_reports/pytest/pytest_results.xml (regenerated — full 31-test run)",
+    "/app/test_reports/pytest/pytest_new_features.xml (new — new-feature-only run)"
+  ],
+  "success_rate": {
+    "backend": "100% (31/31 pytest passed — 21 regression + 10 new features)",
+    "frontend": "100% of new flows exercised (Storage add/lien/release/delete, Safety submit-with-2-failures/delete, Fleet add-truck-with-all-new-fields with alert badges rendering, Maintenance log-service via SERVICE panel, Analytics month view with P&L)"
+  },
+  "seed_data_creation": "All TEST_/UITEST_ transient data created during pytest was cleaned up via in-test teardown (delete calls) and a final curl-based sweep that removed 2 leftover UITEST storage rows and 1 UITEST truck + its maintenance/expenses. Owners/employees/services/settings untouched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "New testIDs to reuse for future automation: storage screen — storage-add-btn, storage-{vehicle,plate,vin,location,daily_rate,owner_name,owner_contact,notes,photo,cancel,save-btn}, storage-filter-{all,stored,released}, storage-row-{id}, lien-{none,notice_sent,lien_filed,ready_to_sell}-{id}, release-{id}, storage-del-{id} (owner only, visible in expanded row). Safety — insp-add-btn, insp-truck-{name}, insp-driver, insp-item-{item name incl spaces & '&'}, insp-notes, insp-save-btn, insp-row-{id}, insp-del-{id}. Fleet new fields — truck-{engine_hours,assigned_driver,insurance_expiry,registration_expiry,dot_expiry,next_service_date} present as TextInputs. Alert badges auto-render on truck rows when fields imply an alert. Maintenance — truck-panel-{name} → tab-maint (default) → maint-{mileage,mechanic,parts,labor,notes,photo,add-btn}, maint-del-{id}. Analytics — pnl-panel, by-driver-panel, by-service-panel (last two conditionally rendered only when arrays non-empty), fleet-attention banner. Backend endpoints ready for retest: /fleet/alerts, /maintenance, /storage, /inspections, /analytics extensions (by_driver, by_service, totals.unpaid_total, fleet_attention, pnl.profit_margin).",
+  "rca_of_issue": "N/A — no functional bugs found. The only concern surfaced during review is that DELETE /maintenance does not cascade-delete the auto-created expense (documented under critical_code_review_comments — data-integrity risk if a maintenance record is deleted after an expense has been counted in P&L)."
+}

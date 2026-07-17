@@ -1,6 +1,6 @@
 import { View, Text, StyleSheet, Pressable, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
-import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning, Receipt } from "lucide-react-native";
+import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning, Receipt, Warehouse, ShieldCheck } from "lucide-react-native";
 import ScreenHeader from "@/src/components/ScreenHeader";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, fonts, spacing } from "@/src/theme";
@@ -14,7 +14,9 @@ export default function More() {
     { key: "analytics", label: "Analytics & P&L", desc: "Sales by day, week, month, year", Icon: LineChart, to: "/(app)/analytics", show: true },
     { key: "timeclock", label: "Time Clock", desc: "Punch employees in / out, hours", Icon: Clock, to: "/(app)/timeclock", show: true },
     { key: "employees", label: "Employees & Drivers", desc: "Info, wages, weekly schedule", Icon: Users, to: "/(app)/employees", show: true },
-    { key: "fleet", label: "Fleet & Trucks", desc: "VIN, maintenance, expenses", Icon: Truck, to: "/(app)/fleet", show: true },
+    { key: "fleet", label: "Fleet & Trucks", desc: "VIN, alerts, maintenance, expenses", Icon: Truck, to: "/(app)/fleet", show: true },
+    { key: "storage", label: "Storage Yard", desc: "Impound lot, fees, lien tracking", Icon: Warehouse, to: "/(app)/storage", show: true },
+    { key: "safety", label: "Safety & Compliance", desc: "Daily truck inspections", Icon: ShieldCheck, to: "/(app)/safety", show: true },
     { key: "complaints", label: "Complaints & Notes", desc: "Damage, customer & driver notes", Icon: MessageSquareWarning, to: "/(app)/complaints", show: true },
     { key: "expenses", label: "Expenses", desc: "Log every cost — feeds P&L", Icon: Receipt, to: "/(app)/expenses", show: owner },
     { key: "settings", label: "Company Settings", desc: "Name, logo, contact info", Icon: Cog, to: "/(app)/settings", show: owner },

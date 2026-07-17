@@ -171,8 +171,15 @@ class TruckIn(BaseModel):
     make: str = ""
     model: str = ""
     mileage: float = 0
+    engine_hours: float = 0
+    assigned_driver: str = ""
     oil_change_due_mileage: float = 0
     oil_change_due_date: str = ""
+    insurance_expiry: str = ""
+    registration_expiry: str = ""
+    dot_expiry: str = ""
+    last_service_date: str = ""
+    next_service_date: str = ""
     tires: List[Dict[str, Any]] = []
     maintenance: List[Dict[str, Any]] = []
     paid_off: bool = True
@@ -773,6 +780,234 @@ async def del_assignment(aid: str, u: dict = Depends(get_current_user)):
     return {"ok": True}
 
 
+# ----------------------------- fleet alerts (trucks needing attention) -----------------------------
+def _days_until(datestr: str) -> Optional[int]:
+    if not datestr:
+        return None
+    try:
+        d = datetime.strptime(datestr[:10], "%Y-%m-%d").date()
+    except Exception:
+        return None
+    return (d - datetime.now(timezone.utc).date()).days
+
+
+def _truck_alerts(t: dict) -> List[dict]:
+    alerts: List[dict] = []
+    if t.get("oil_change_due_mileage", 0) and t.get("mileage", 0) >= t["oil_change_due_mileage"]:
+        alerts.append({"kind": "oil", "level": "due", "message": "Oil change due (mileage reached)"})
+    for field, label in [("oil_change_due_date", "Oil change"), ("insurance_expiry", "Insurance"),
+                         ("registration_expiry", "Registration"), ("dot_expiry", "DOT card"),
+                         ("next_service_date", "Service")]:
+        dleft = _days_until(t.get(field, ""))
+        if dleft is None:
+            continue
+        if dleft < 0:
+            alerts.append({"kind": field, "level": "expired", "message": f"{label} expired {-dleft}d ago"})
+        elif dleft <= 30:
+            alerts.append({"kind": field, "level": "soon", "message": f"{label} due in {dleft}d"})
+    return alerts
+
+
+@api.get("/fleet/alerts")
+async def fleet_alerts(u: dict = Depends(get_current_user)):
+    trucks = await db.trucks.find({"company_id": COMPANY}, {"_id": 0}).to_list(1000)
+    out = []
+    for t in trucks:
+        a = _truck_alerts(t)
+        if a:
+            out.append({"truck_id": t["id"], "truck_name": t["name"], "alerts": a})
+    return {"count": len(out), "trucks": out}
+
+
+# ----------------------------- maintenance -----------------------------
+MAINT_TO_EXPENSE = {"oil": "oil", "tires": "tires", "repair": "repair",
+                    "parts": "parts", "inspection": "repair", "other": "repair"}
+
+
+class MaintenanceIn(BaseModel):
+    truck_id: str
+    truck_name: str = ""
+    service_type: str = "repair"   # oil, tires, repair, parts, inspection, other
+    date: str
+    mileage: float = 0
+    parts_cost: float = 0
+    labor_cost: float = 0
+    mechanic: str = ""
+    notes: str = ""
+    photo_base64: str = ""
+    next_service_date: str = ""
+
+
+def _maint_public(m: dict, owner: bool) -> dict:
+    keys = ["id", "truck_id", "truck_name", "service_type", "date", "mileage",
+            "mechanic", "notes", "photo_base64", "created_by"]
+    if owner:
+        keys += ["parts_cost", "labor_cost", "total_cost"]
+    return {k: m.get(k) for k in keys if k in m or k in ("parts_cost", "labor_cost", "total_cost")}
+
+
+@api.get("/maintenance")
+async def get_maintenance(truck_id: Optional[str] = None, u: dict = Depends(get_current_user)):
+    q: Dict[str, Any] = {"company_id": COMPANY}
+    if truck_id:
+        q["truck_id"] = truck_id
+    rows = await db.maintenance.find(q, {"_id": 0}).sort("date", -1).to_list(5000)
+    owner = u["role"] == "owner"
+    return [_maint_public(m, owner) for m in rows]
+
+
+@api.post("/maintenance")
+async def add_maintenance(body: MaintenanceIn, u: dict = Depends(get_current_user)):
+    total = round(float(body.parts_cost or 0) + float(body.labor_cost or 0), 2)
+    doc = body.dict()
+    doc.update({"id": new_id(), "company_id": COMPANY, "total_cost": total,
+                "created_by": u["name"], "created_at": now_iso()})
+    await db.maintenance.insert_one(doc)
+    # feed P&L: log an expense for the total cost
+    if total > 0:
+        await db.expenses.insert_one({
+            "id": new_id(), "company_id": COMPANY,
+            "category": MAINT_TO_EXPENSE.get(body.service_type, "repair"),
+            "description": f"{body.service_type.title()} — {body.truck_name}" + (f" ({body.notes})" if body.notes else ""),
+            "amount": total, "date": body.date, "truck_id": body.truck_id,
+            "invoice_base64": body.photo_base64, "source": "maintenance",
+            "created_by": u["name"], "created_at": now_iso()})
+    # update truck service dates / mileage
+    upd: Dict[str, Any] = {"last_service_date": body.date}
+    if body.mileage:
+        upd["mileage"] = body.mileage
+    if body.next_service_date:
+        upd["next_service_date"] = body.next_service_date
+    await db.trucks.update_one({"id": body.truck_id, "company_id": COMPANY}, {"$set": upd})
+    return _maint_public(doc, u["role"] == "owner")
+
+
+@api.delete("/maintenance/{mid}")
+async def del_maintenance(mid: str, u: dict = Depends(require_owner)):
+    await db.maintenance.delete_one({"id": mid, "company_id": COMPANY})
+    return {"ok": True}
+
+
+# ----------------------------- storage yard -----------------------------
+class StorageIn(BaseModel):
+    vehicle: str = ""
+    plate: str = ""
+    vin: str = ""
+    location: str = ""
+    entry_date: str
+    daily_rate: float = 0
+    owner_name: str = ""
+    owner_contact: str = ""
+    reason: str = "impound"        # impound, accident, private
+    photo_base64: str = ""
+    lien_status: str = "none"      # none, notice_sent, lien_filed, ready_to_sell
+    notes: str = ""
+
+
+class StoragePatch(BaseModel):
+    status: Optional[str] = None       # stored, released
+    release_date: Optional[str] = None
+    location: Optional[str] = None
+    lien_status: Optional[str] = None
+    daily_rate: Optional[float] = None
+    notes: Optional[str] = None
+
+
+def _storage_enrich(s: dict) -> dict:
+    entry = s.get("entry_date", "")
+    end = s.get("release_date") or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    days = 0
+    try:
+        a = datetime.strptime(entry[:10], "%Y-%m-%d").date()
+        b = datetime.strptime(end[:10], "%Y-%m-%d").date()
+        days = max(0, (b - a).days) + (1 if s.get("status", "stored") == "stored" else 0)
+    except Exception:
+        days = 0
+    s["days_stored"] = days
+    s["accrued_fee"] = round(days * float(s.get("daily_rate") or 0), 2)
+    return s
+
+
+@api.get("/storage")
+async def get_storage(status_f: Optional[str] = Query(None, alias="status"), u: dict = Depends(get_current_user)):
+    q: Dict[str, Any] = {"company_id": COMPANY}
+    if status_f:
+        q["status"] = status_f
+    rows = await db.storage.find(q, {"_id": 0}).sort("entry_date", -1).to_list(5000)
+    rows = [_storage_enrich(s) for s in rows]
+    stored = [s for s in rows if s.get("status", "stored") == "stored"]
+    return {"rows": rows, "stored_count": len(stored),
+            "accruing_total": round(sum(s["accrued_fee"] for s in stored), 2)}
+
+
+@api.post("/storage")
+async def add_storage(body: StorageIn, u: dict = Depends(get_current_user)):
+    doc = body.dict()
+    doc.update({"id": new_id(), "company_id": COMPANY, "status": "stored",
+                "release_date": "", "created_by": u["name"], "created_at": now_iso()})
+    await db.storage.insert_one(doc)
+    return _storage_enrich(clean(doc))
+
+
+@api.patch("/storage/{sid}")
+async def patch_storage(sid: str, body: StoragePatch, u: dict = Depends(get_current_user)):
+    upd = {k: v for k, v in body.dict().items() if v is not None}
+    if upd.get("status") == "released" and not upd.get("release_date"):
+        upd["release_date"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    await db.storage.update_one({"id": sid, "company_id": COMPANY}, {"$set": upd})
+    s = await db.storage.find_one({"id": sid}, {"_id": 0})
+    return _storage_enrich(s) if s else {"ok": True}
+
+
+@api.delete("/storage/{sid}")
+async def del_storage(sid: str, u: dict = Depends(require_owner)):
+    await db.storage.delete_one({"id": sid, "company_id": COMPANY})
+    return {"ok": True}
+
+
+# ----------------------------- safety inspections -----------------------------
+INSPECTION_ITEMS = ["Lights & signals", "Brakes", "Tires & wheels", "Horn", "Mirrors",
+                    "Winch & cables", "Straps & chains", "Fluid levels", "Emergency kit", "Clean cab"]
+
+
+class InspectionIn(BaseModel):
+    truck_id: str = ""
+    truck_name: str = ""
+    driver_name: str = ""
+    date: str = ""
+    items: Dict[str, bool] = {}
+    passed: bool = True
+    notes: str = ""
+
+
+@api.get("/inspections")
+async def get_inspections(date_from: Optional[str] = None, date_to: Optional[str] = None,
+                          u: dict = Depends(get_current_user)):
+    q: Dict[str, Any] = {"company_id": COMPANY}
+    if date_from and date_to:
+        q["date"] = {"$gte": date_from, "$lte": date_to}
+    rows = await db.inspections.find(q, {"_id": 0}).sort("created_at", -1).to_list(3000)
+    return {"items": INSPECTION_ITEMS, "rows": rows}
+
+
+@api.post("/inspections")
+async def add_inspection(body: InspectionIn, u: dict = Depends(get_current_user)):
+    failed = [k for k, v in body.items.items() if not v]
+    doc = body.dict()
+    doc.update({"id": new_id(), "company_id": COMPANY, "passed": len(failed) == 0,
+                "failed_items": failed,
+                "date": body.date or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                "created_by": u["name"], "created_at": now_iso()})
+    await db.inspections.insert_one(doc)
+    return clean(doc)
+
+
+@api.delete("/inspections/{iid}")
+async def del_inspection(iid: str, u: dict = Depends(get_current_user)):
+    await db.inspections.delete_one({"id": iid, "company_id": COMPANY})
+    return {"ok": True}
+
+
 # ----------------------------- analytics -----------------------------
 def _range_for(period: str, anchor: str):
     d = datetime.strptime(anchor, "%Y-%m-%d").date()
@@ -835,6 +1070,32 @@ async def analytics(period: str = "week", date: Optional[str] = None, u: dict = 
     by_provider = sorted([{"provider": k, "total": round(v, 2)} for k, v in provs.items()],
                          key=lambda x: -x["total"])[:8]
 
+    # revenue by driver
+    drv: Dict[str, dict] = {}
+    for e in ents:
+        d = drv.setdefault(e.get("driver_name") or "—", {"driver_name": e.get("driver_name") or "—", "sales": 0.0, "calls": 0})
+        d["sales"] += float(e.get("amount") or 0)
+        d["calls"] += 1
+    by_driver = sorted([{**v, "sales": round(v["sales"], 2)} for v in drv.values()],
+                       key=lambda x: -x["sales"])[:12]
+
+    # revenue by service / call type
+    svc: Dict[str, float] = {}
+    for e in ents:
+        s = e.get("service") or ("Battery" if e.get("entry_type") == "battery" else "Other")
+        svc[s] = svc.get(s, 0) + float(e.get("amount") or 0)
+    by_service = sorted([{"service": k, "total": round(v, 2)} for k, v in svc.items()],
+                        key=lambda x: -x["total"])[:10]
+
+    # unpaid = cash collected by drivers but not yet turned in
+    unpaid_total = round(sum(float(e.get("amount") or 0) for e in ents
+                             if e.get("payment_method") == "cash" and not e.get("turned_in")), 2)
+    totals["unpaid_total"] = unpaid_total
+
+    # fleet attention count
+    trucks = await db.trucks.find({"company_id": COMPANY}, {"_id": 0}).to_list(1000)
+    attention = sum(1 for t in trucks if _truck_alerts(t))
+
     pnl = None
     if u["role"] == "owner":
         exp_rows = await db.expenses.find({"company_id": COMPANY, "date": {"$gte": sf, "$lte": ef}},
@@ -859,6 +1120,7 @@ async def analytics(period: str = "week", date: Optional[str] = None, u: dict = 
             "payroll_total": payroll_total,
             "payouts_total": payouts_total,
             "net_profit": round(total - expenses_total, 2),
+            "profit_margin": round((total - expenses_total) / total * 100, 1) if total else 0,
             "cost_per_call": round(expenses_total / calls, 2) if calls else 0,
             "profit_per_call": round((total - expenses_total) / calls, 2) if calls else 0,
         }
@@ -883,7 +1145,8 @@ async def analytics(period: str = "week", date: Optional[str] = None, u: dict = 
     else:
         verdict, msg = "normal", f"About average — {today_ents} calls vs ~{avg} for {anchor_d.strftime('%A')}s."
     return {"period": period, "from": sf, "to": ef, "totals": totals, "series": series,
-            "by_provider": by_provider, "pnl": pnl,
+            "by_provider": by_provider, "by_driver": by_driver, "by_service": by_service,
+            "fleet_attention": attention, "pnl": pnl,
             "busy": {"today_calls": today_ents, "avg_calls_same_weekday": avg, "verdict": verdict, "message": msg}}
 
 

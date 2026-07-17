@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator } from "react-native";
-import { ChevronLeft, ChevronRight, TrendingUp, TrendingDown, Activity } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, TrendingUp, TrendingDown, Activity, AlertTriangle } from "lucide-react-native";
+import { useRouter } from "expo-router";
 import ScreenHeader from "@/src/components/ScreenHeader";
 import { apiGet, errorMessage } from "@/src/lib/api";
 import { useAuth } from "@/src/context/AuthContext";
@@ -19,6 +20,7 @@ const PERIODS = [
 export default function Analytics() {
   const { user } = useAuth();
   const toast = useToast();
+  const router = useRouter();
   const [period, setPeriod] = useState("week");
   const [anchor, setAnchor] = useState(todayStr());
   const [data, setData] = useState<any>(null);
@@ -69,10 +71,18 @@ export default function Analytics() {
                 <Text style={styles.bannerText}>{data.busy.message}</Text>
               </View>
             )}
+            {data.fleet_attention > 0 && (
+              <Pressable testID="fleet-attention" onPress={() => router.push("/(app)/fleet")} style={[styles.banner, { borderColor: colors.unmarked }]}>
+                <AlertTriangle size={18} color={colors.unmarked} />
+                <Text style={styles.bannerText}>{data.fleet_attention} truck{data.fleet_attention > 1 ? "s" : ""} need attention (service / expiring docs)</Text>
+                <ChevronRight size={16} color={colors.faint} />
+              </Pressable>
+            )}
             <View style={styles.grid}>
               <Stat label="TOTAL SALES" value={money(data.totals.total_sales)} big />
               <Stat label="CALLS" value={String(data.totals.calls)} />
               <Stat label="AVG TICKET" value={money(data.totals.avg_ticket)} />
+              <Stat label="UNTURNED CASH" value={money(data.totals.unpaid_total)} color={data.totals.unpaid_total > 0 ? colors.unmarked : undefined} />
               <Stat label="BATTERY" value={money(data.totals.battery_total)} />
             </View>
 
@@ -103,8 +113,27 @@ export default function Analytics() {
                 <Row label="Total expenses" value={`− ${money(data.pnl.expenses_total)}`} bold />
                 <Row label="NET PROFIT" value={money(data.pnl.net_profit)} bold color={data.pnl.net_profit >= 0 ? colors.cash : colors.unmarked} />
                 <View style={styles.divider} />
+                <Row label="Profit margin" value={`${data.pnl.profit_margin}%`} color={data.pnl.profit_margin >= 0 ? colors.cash : colors.unmarked} />
                 <Row label="Cost / call" value={money(data.pnl.cost_per_call)} />
                 <Row label="Profit / call" value={money(data.pnl.profit_per_call)} color={data.pnl.profit_per_call >= 0 ? colors.cash : colors.unmarked} />
+              </View>
+            )}
+
+            {data.by_driver && data.by_driver.length > 0 && (
+              <View style={styles.panel} testID="by-driver-panel">
+                <Text style={styles.panelTitle}>REVENUE BY DRIVER</Text>
+                {data.by_driver.map((d: any) => (
+                  <Row key={d.driver_name} label={`${d.driver_name} · ${d.calls} call${d.calls === 1 ? "" : "s"}`} value={money(d.sales)} />
+                ))}
+              </View>
+            )}
+
+            {data.by_service && data.by_service.length > 0 && (
+              <View style={styles.panel} testID="by-service-panel">
+                <Text style={styles.panelTitle}>REVENUE BY CALL TYPE</Text>
+                {data.by_service.map((s: any) => (
+                  <Row key={s.service} label={s.service} value={money(s.total)} />
+                ))}
               </View>
             )}
 
@@ -123,11 +152,11 @@ export default function Analytics() {
   );
 }
 
-function Stat({ label, value, big }: any) {
+function Stat({ label, value, big, color }: any) {
   return (
     <View style={[styles.stat, big && { width: "100%" }]}>
       <Text style={styles.statLabel}>{label}</Text>
-      <Text style={[styles.statValue, big && { fontSize: 26 }]}>{value}</Text>
+      <Text style={[styles.statValue, big && { fontSize: 26 }, color ? { color } : null]}>{value}</Text>
     </View>
   );
 }

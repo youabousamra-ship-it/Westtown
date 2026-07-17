@@ -9,11 +9,11 @@ import { colors, fonts, spacing } from "@/src/theme";
 
 const SUGGESTIONS = [
   "What were our sales this month?",
+  "Compare this month to last month",
+  "How is this year tracking so far?",
   "Find unpaid invoices",
   "Who is my top driver this month?",
   "Which trucks need attention?",
-  "What are my biggest expenses this month?",
-  "How profitable was each truck?",
 ];
 
 type Msg = { role: "user" | "ai"; text: string };
@@ -58,7 +58,7 @@ export default function Assistant() {
           <View style={styles.intro}>
             <View style={styles.introIcon}><Sparkles size={28} color={colors.brand} /></View>
             <Text style={styles.introTitle}>Ask me anything about West Town Towing</Text>
-            <Text style={styles.introSub}>I read your live sales, drivers, trucks, expenses & storage.</Text>
+            <Text style={styles.introSub}>I read your live data — today, this week, month, year & last month.</Text>
             <View style={styles.suggWrap}>
               {SUGGESTIONS.map((s) => (
                 <Pressable key={s} testID={`sugg-${s.slice(0, 8)}`} onPress={() => ask(s)} style={styles.sugg}>

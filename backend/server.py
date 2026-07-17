@@ -1757,6 +1757,29 @@ async def _ai_context() -> dict:
     today = datetime.now(timezone.utc).date()
     m_start = today.replace(day=1).isoformat()
     m_end = today.isoformat()
+
+    async def _totals(sf: str, ef: str) -> dict:
+        es = await db.entries.find({"company_id": COMPANY, "date": {"$gte": sf, "$lte": ef},
+                                    "status": {"$ne": "canceled"}}, {"_id": 0, "amount": 1}).to_list(50000)
+        xs = await db.expenses.find({"company_id": COMPANY, "date": {"$gte": sf, "$lte": ef}},
+                                    {"_id": 0, "amount": 1}).to_list(20000)
+        sales = round(sum(float(e.get("amount") or 0) for e in es), 2)
+        exp = round(sum(float(x.get("amount") or 0) for x in xs), 2)
+        return {"from": sf, "to": ef, "sales": sales, "calls": len(es),
+                "expenses": exp, "net_profit": round(sales - exp, 2)}
+
+    # multi-period totals so the assistant can answer about any common range
+    wk_s, wk_e = _range_for("week", today.isoformat())
+    yr_s, yr_e = _range_for("year", today.isoformat())
+    last_month_end = today.replace(day=1) - timedelta(days=1)
+    lm_s, lm_e = last_month_end.replace(day=1).isoformat(), last_month_end.isoformat()
+    period_totals = {
+        "today": await _totals(today.isoformat(), today.isoformat()),
+        "this_week": await _totals(wk_s.isoformat(), wk_e.isoformat()),
+        "this_month": await _totals(m_start, m_end),
+        "this_year": await _totals(yr_s.isoformat(), yr_e.isoformat()),
+        "last_month": await _totals(lm_s, lm_e),
+    }
     ents = await db.entries.find({"company_id": COMPANY, "date": {"$gte": m_start, "$lte": m_end},
                                   "status": {"$ne": "canceled"}}, {"_id": 0}).to_list(50000)
     amt = lambda a: round(sum(float(e.get("amount") or 0) for e in a), 2)
@@ -1807,6 +1830,7 @@ async def _ai_context() -> dict:
         tank_level = max(0.0, round(deliv - pull, 1))
     return {
         "company": "West Town Towing", "today": today.isoformat(), "period": f"{m_start} to {m_end} (this month)",
+        "period_totals": period_totals,
         "month_sales": sales, "month_calls": len(ents), "month_expenses_total": expenses_total,
         "month_net_profit": round(sales - expenses_total, 2),
         "expenses_by_category": exp_by_cat,
@@ -1832,6 +1856,8 @@ async def ai_ask(body: AiAskIn, u: dict = Depends(require_owner)):
         "You are the operations assistant for West Town Towing, a towing company. "
         "Answer the owner's question using ONLY the JSON business data provided. "
         "Be concise and practical. Use dollar amounts and driver/truck names. "
+        "period_totals has ready sales/calls/expenses/net_profit for today, this_week, this_month, this_year and last_month — use them for time-based questions. "
+        "The detailed breakdowns (revenue_by_driver, unpaid, trucks, etc.) are for THIS MONTH. "
         "If the data can't answer the question, say so briefly and suggest what to track. "
         "Do not invent numbers.\n\nBUSINESS DATA (JSON):\n" + _json.dumps(ctx, default=str)
     )

@@ -130,4 +130,10 @@ Added and tested (31/31 backend + full frontend E2E, iteration_4):
 - **P2 CRM in wizard**: new GET /customers/lookup?phone= returns matching CRM customer + tow-history
   stats (calls, total_spent, last_call) + recent tows. Wizard phone step debounce-looks-up and shows a
   "Repeat customer" banner (name, type tag, prior tows, $ spent, last date, notes). Verified E2E.
-- P3 (server.py router refactor) still pending.
+- P3 (server.py router refactor): DONE. server.py (2047 lines) split into core.py (foundation:
+  db/auth/helpers/models/shared functions/seed) + routers/*.py (20 per-domain routers: auth, entries,
+  billing, reference, staff, employees, timeclock, fleet, storage, safety, analytics, finance,
+  complaints, reminders, scorecard, training, fuel, crm, ai, settings). server.py now 60 lines (app +
+  include_router + startup/shutdown). Behavior-neutral; 88/88 regression tests pass (iteration_9).
+  NOTE: routers use `from core import *` (core defines __all__ incl. underscore helpers). ai.py needs
+  its own `import os` (stdlib not exported by core). Backup: none — server.py.bak removed after verify.

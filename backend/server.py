@@ -97,6 +97,12 @@ class RegisterIn(BaseModel):
 class EntryIn(BaseModel):
     driver_name: str
     amount: float = 0
+    base_amount: Optional[float] = None
+    extra_equipment: float = 0
+    second_truck: float = 0
+    tire_plug: float = 0
+    deadhead_miles: float = 0
+    tax_applied: bool = False
     service: str = ""
     provider: str = ""
     customer_phone: str = ""
@@ -199,6 +205,9 @@ class SettingsIn(BaseModel):
     accent_color: Optional[str] = None
     phone: Optional[str] = None
     address: Optional[str] = None
+    sales_tax_pct: Optional[float] = None
+    card_fee_pct: Optional[float] = None
+    deadhead_rate: Optional[float] = None
 
 
 # ----------------------------- auth -----------------------------
@@ -245,7 +254,9 @@ async def logout(u: dict = Depends(get_current_user)):
 def entry_public(e: dict) -> dict:
     return {k: e.get(k) for k in (
         "id", "date", "shift", "entry_type", "driver_name", "amount", "customer_phone",
-        "provider", "ticket", "service", "payment_method", "status", "turned_in")}
+        "provider", "ticket", "service", "payment_method", "status", "turned_in",
+        "base_amount", "extra_equipment", "second_truck", "tire_plug", "deadhead_miles",
+        "deadhead_amount", "tax_applied", "tax_amount")}
 
 
 @api.get("/entries")
@@ -260,6 +271,19 @@ async def get_entries(date: str, shift: str = "all", u: dict = Depends(get_curre
 @api.post("/entries")
 async def create_entry(body: EntryIn, u: dict = Depends(get_current_user)):
     doc = body.dict()
+    s = await db.settings.find_one({"id": "settings"}, {"_id": 0}) or DEFAULT_SETTINGS
+    tax_rate = float(s.get("sales_tax_pct") or 0.06)
+    dh_rate = float(s.get("deadhead_rate") or 3.5)
+    base = float(doc["base_amount"] if doc.get("base_amount") is not None else doc.get("amount") or 0)
+    deadhead_amount = round(float(doc.get("deadhead_miles") or 0) * dh_rate, 2)
+    addons = (float(doc.get("extra_equipment") or 0) + float(doc.get("second_truck") or 0)
+              + float(doc.get("tire_plug") or 0) + deadhead_amount)
+    subtotal = round(base + addons, 2)
+    tax_amount = round(subtotal * tax_rate, 2) if doc.get("tax_applied") else 0.0
+    doc["base_amount"] = round(base, 2)
+    doc["deadhead_amount"] = deadhead_amount
+    doc["tax_amount"] = tax_amount
+    doc["amount"] = round(subtotal + tax_amount, 2)
     doc.update({
         "id": new_id(), "company_id": COMPANY, "payment_method": None, "status": "open",
         "turned_in": False, "created_by": u["name"], "created_at": now_iso(),
@@ -309,13 +333,15 @@ async def summary(date: str, shift: str = "all", u: dict = Depends(get_current_u
     check = [e for e in active if e.get("payment_method") == "check"]
     amt = lambda arr: round(sum(float(e.get("amount") or 0) for e in arr), 2)
     card_total = amt(card)
+    s = await db.settings.find_one({"id": "settings"}, {"_id": 0}) or DEFAULT_SETTINGS
+    card_fee_pct = float(s.get("card_fee_pct") or 0.04)
     totals = {
         "total_sales": amt(active),
         "cash_total": amt(cash),
         "card_total": card_total,
         "check_total": amt(check),
-        "card_fee_total": round(card_total * 0.04, 2),
-        "card_charged_total": round(card_total * 1.04, 2),
+        "card_fee_total": round(card_total * card_fee_pct, 2),
+        "card_charged_total": round(card_total * (1 + card_fee_pct), 2),
         "battery_total": amt([e for e in active if e.get("entry_type") == "battery"]),
         "cash_call_total": amt([e for e in active if e.get("entry_type") == "cash_call"]),
         "unmarked_count": len([e for e in rows if e.get("status") == "open"]),
@@ -1887,6 +1913,7 @@ DEFAULT_SETTINGS = {
     "id": "settings", "company_id": COMPANY, "company_name": "West Town Towing",
     "logo_base64": "", "accent_color": "#5FBB2F", "phone": "810-237-1100",
     "address": "3830 Corunna Rd, Flint, MI 48532",
+    "sales_tax_pct": 0.06, "card_fee_pct": 0.04, "deadhead_rate": 3.5,
 }
 
 

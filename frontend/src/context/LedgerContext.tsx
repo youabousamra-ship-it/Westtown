@@ -34,6 +34,14 @@ export type Entry = {
   status: "open" | "paid" | "canceled";
   turned_in?: boolean;
   pending?: boolean;
+  base_amount?: number;
+  extra_equipment?: number;
+  second_truck?: number;
+  tire_plug?: number;
+  deadhead_miles?: number;
+  deadhead_amount?: number;
+  tax_applied?: boolean;
+  tax_amount?: number;
 };
 
 export type Totals = {
@@ -177,6 +185,12 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     const body = {
       driver_name: payload.driver_name?.trim() || "",
       amount: Number(payload.amount) || 0,
+      base_amount: payload.entry_type === "battery" ? undefined : Number(payload.base_amount) || 0,
+      extra_equipment: payload.entry_type === "battery" ? 0 : Number(payload.extra_equipment) || 0,
+      second_truck: payload.entry_type === "battery" ? 0 : Number(payload.second_truck) || 0,
+      tire_plug: payload.entry_type === "battery" ? 0 : Number(payload.tire_plug) || 0,
+      deadhead_miles: payload.entry_type === "battery" ? 0 : Number(payload.deadhead_miles) || 0,
+      tax_applied: payload.entry_type === "battery" ? false : !!payload.tax_applied,
       service: payload.entry_type === "battery" ? "" : payload.service || "",
       provider: payload.entry_type === "battery" ? "" : payload.provider || "",
       customer_phone: (payload.customer_phone || "").trim(),

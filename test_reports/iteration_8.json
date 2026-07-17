@@ -1,0 +1,32 @@
+{
+  "summary": "Batch 8 (Dynamic Pricing & Fee Overhaul) tested end-to-end. Backend: 9/9 pytest pass in /app/backend/tests/test_pricing_overhaul.py — GET/PUT /api/settings (defaults 0.06/0.04/3.5, owner can update card_fee_pct and it reflects in /api/summary math), POST /api/entries computes base+equip+truck+plug+deadhead*3.5=subtotal, +6% tax when tax_applied => amount; verified 100+20+50+15+35=220, tax 13.20 => 233.20 exactly; battery entry stores amount 129.99 with base=amount, no add-ons/tax; entry_public in GET /api/entries includes base_amount/extra_equipment/second_truck/tire_plug/deadhead_miles/deadhead_amount/tax_applied/tax_amount; card_fee_total/card_charged_total driven by card_fee_pct (verified at 0.04 and after switching to 0.05); driver totals + owed_total regression still correct. Frontend (mobile 390x844): owner PIN 9298 login OK → Sheet → CASH CALL wizard → driver ZZTEST_UI_DRIVER → amount step shows SERVICE PRICE input, service quick-fill cards, ADD-ONS (Extra Equipment/2nd Truck/Tire Plug/Deadhead miles with '10 mi × $3.50 = $35.00' hint), 6% MI Sales Tax toggle, live running total box shows Subtotal $220.00 / Tax (6%) $13.20 / TOTAL $233.20; advancing to payment step shows $233.20 with breakdown line 'Base $100.00 · Equip $20.00 · 2nd Truck $50.00 · Plug $15.00 · Deadhead $35.00 · Tax $13.20'; tapping CASH created the entry which appeared on the Sheet with $233.20 and OWES $233.20 → TURN IN badge. All new pricing testIDs present and functional.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "wizard amount step", "issues": ["DEADHEAD_RATE (3.5) and TAX_RATE (0.06) are hardcoded constants in wizard.tsx (lines 31-32) instead of being fetched from GET /api/settings. If owner changes deadhead_rate or sales_tax_pct via /api/settings, the wizard math and 'Deadhead ($3.50/mi)' / '6% MI Sales Tax' labels will silently diverge from backend. Backend already respects settings — frontend should too, or these settings should be marked as informational-only in the settings UI.", "Card-fee hint on payment step is hardcoded 'Card payments add a 4% processing fee.' (wizard.tsx line 470) — same issue if owner changes card_fee_pct."]}
+    ],
+    "react_native_issues": [
+      {"component": "wizard payment step (or nearby)", "issue": "Console emits 'Unexpected text node: . A text node cannot be a child of a <View>' 3-5x when the payment screen renders. A stray whitespace/text node is being rendered directly inside a <View> instead of a <Text>. Likely a conditional expression like `{cond && ' ...'}` or a `${' '}` leaking through in wizard.tsx or one of its child components. Non-blocking on web but will crash on native. Reference: /app/frontend/app/(app)/wizard.tsx"}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_pricing_overhaul.py",
+    "/app/test_reports/pytest/pytest_pricing_overhaul.xml"
+  ],
+  "action_items": [
+    "Wire DEADHEAD_RATE, TAX_RATE, and the card-fee hint in wizard.tsx to values fetched from GET /api/settings (deadhead_rate, sales_tax_pct, card_fee_pct) so the UI matches backend math when owner edits settings.",
+    "Track down the 'Unexpected text node' console error on the wizard payment screen — a whitespace/string literal is being rendered inside a <View> without a wrapping <Text>. Check conditional bullets like ' · ' in the breakdown text and ensure they're only rendered inside <Text>."
+  ],
+  "critical_code_review_comments": [
+    "server.py now 2000+ lines — pricing/settings/entry logic still lives alongside 20+ other domains. Splitting into routers (entries, settings, summary, crm, fleet, ai, ...) would make future feature work safer.",
+    "Frontend hardcodes 3.5/0.06/0.04 constants that also live in DEFAULT_SETTINGS on the backend — single source of truth would prevent drift."
+  ],
+  "updated_files": ["/app/backend/tests/test_pricing_overhaul.py (new)"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "All ZZTEST_* entries created during backend pytest and one ZZTEST_UI_DRIVER entry created via the wizard UI have been deleted; settings.card_fee_pct restored to 0.04. DB is clean.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Batch 8 Dynamic Pricing pipeline: backend POST /api/entries computes amount from base_amount+extra_equipment+second_truck+tire_plug+(deadhead_miles*settings.deadhead_rate), optionally adding subtotal*settings.sales_tax_pct when tax_applied=True. Battery entries send only 'amount' and base_amount defaults to amount. GET /api/summary derives card_fee_total = card_total * settings.card_fee_pct (default 0.04) and card_charged_total = card_total * (1 + card_fee_pct). Wizard uses testIDs: wizard-amount-input, wizard-extra-equipment, wizard-second-truck, wizard-tire-plug, wizard-deadhead-miles, wizard-tax-toggle, wizard-pay-cash/card/check/later. Note: wizard hardcodes DEADHEAD_RATE=3.5 and TAX_RATE=0.06 on the client — safe today because backend defaults match, but will diverge if settings are edited."
+}

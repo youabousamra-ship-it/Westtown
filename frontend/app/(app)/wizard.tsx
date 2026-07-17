@@ -17,12 +17,20 @@ import {
   CreditCard,
   ScrollText,
   Clock,
+  Truck,
+  Route,
+  Percent,
+  Check,
 } from "lucide-react-native";
 
 import { useLedger, PaymentMethod } from "@/src/context/LedgerContext";
 import { useToast } from "@/src/context/ToastContext";
 import { colors, fonts, spacing } from "@/src/theme";
 import { money } from "@/src/lib/format";
+
+const DEADHEAD_RATE = 3.5;
+const TAX_RATE = 0.06;
+const numOf = (v: string) => parseFloat(v) || 0;
 
 const CASH_STEPS = ["driver", "amount", "service", "source", "phone", "ticket", "payment"] as const;
 const BATTERY_STEPS = ["driver", "amount", "payment"] as const;
@@ -51,7 +59,12 @@ export default function Wizard() {
   const [saving, setSaving] = useState(false);
   const [data, setData] = useState({
     driver_name: "",
-    amount: "",
+    base: "",
+    extra_equipment: "",
+    second_truck: "",
+    tire_plug: "",
+    deadhead_miles: "",
+    tax_on: false,
     service: "",
     provider: "",
     customer_phone: "",
@@ -60,9 +73,21 @@ export default function Wizard() {
 
   const step = steps[idx] as Step;
   const meta = META[step];
-  const set = (k: keyof typeof data, v: string) => setData((d) => ({ ...d, [k]: v }));
+  const set = (k: keyof typeof data, v: string | boolean) => setData((d) => ({ ...d, [k]: v }));
   const next = () => setIdx((i) => Math.min(i + 1, steps.length - 1));
   const back = () => setIdx((i) => Math.max(i - 1, 0));
+
+  const totals = useMemo(() => {
+    const base = numOf(data.base);
+    const equip = numOf(data.extra_equipment);
+    const truck2 = numOf(data.second_truck);
+    const plug = numOf(data.tire_plug);
+    const miles = numOf(data.deadhead_miles);
+    const deadhead = isBattery ? 0 : miles * DEADHEAD_RATE;
+    const subtotal = isBattery ? base : base + equip + truck2 + plug + deadhead;
+    const tax = !isBattery && data.tax_on ? subtotal * TAX_RATE : 0;
+    return { base, equip, truck2, plug, miles, deadhead, subtotal, tax, total: subtotal + tax };
+  }, [data, isBattery]);
 
   const allDrivers = useMemo(
     () => [...new Set([...driverNames, ...driverSuggestions])].sort(),
@@ -76,7 +101,13 @@ export default function Wizard() {
     const res = await createCall(
       {
         driver_name: data.driver_name,
-        amount: parseFloat(data.amount) || 0,
+        amount: totals.total,
+        base_amount: totals.base,
+        extra_equipment: totals.equip,
+        second_truck: totals.truck2,
+        tire_plug: totals.plug,
+        deadhead_miles: totals.miles,
+        tax_applied: data.tax_on,
         service: data.service,
         provider: data.provider,
         customer_phone: data.customer_phone,
@@ -156,6 +187,7 @@ export default function Wizard() {
 
         {step === "amount" && (
           <View style={{ gap: spacing.md }}>
+            {!isBattery && <Text style={styles.sectionLabel}>SERVICE PRICE</Text>}
             <View style={styles.amountWrap}>
               <DollarSign size={22} color={colors.faint} />
               <TextInput
@@ -165,8 +197,8 @@ export default function Wizard() {
                 style={styles.amountInput}
                 placeholder="0.00"
                 placeholderTextColor={colors.faint}
-                value={data.amount}
-                onChangeText={(v) => set("amount", v)}
+                value={data.base}
+                onChangeText={(v) => set("base", v)}
               />
             </View>
             {!isBattery && services.length > 0 && (
@@ -180,7 +212,7 @@ export default function Wizard() {
                         key={s.id}
                         testID={`wizard-service-fill-${s.name}`}
                         onPress={() => {
-                          set("amount", String(s.price ?? 0));
+                          set("base", String(s.price ?? 0));
                           set("service", s.name);
                         }}
                         style={[styles.serviceCard, active && styles.serviceCardActive]}
@@ -192,6 +224,124 @@ export default function Wizard() {
                       </Pressable>
                     );
                   })}
+                </View>
+              </>
+            )}
+
+            {!isBattery && (
+              <>
+                <Text style={styles.sectionLabel}>ADD-ONS</Text>
+                <View style={styles.addonRow}>
+                  <View style={styles.addonLabelWrap}>
+                    <Wrench size={16} color={colors.muted} />
+                    <Text style={styles.addonLabel}>Extra Equipment</Text>
+                  </View>
+                  <View style={styles.addonInputWrap}>
+                    <Text style={styles.dollarSign}>$</Text>
+                    <TextInput
+                      testID="wizard-extra-equipment"
+                      keyboardType="decimal-pad"
+                      style={styles.addonInput}
+                      placeholder="0"
+                      placeholderTextColor={colors.faint}
+                      value={data.extra_equipment}
+                      onChangeText={(v) => set("extra_equipment", v)}
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.addonRow}>
+                  <View style={styles.addonLabelWrap}>
+                    <Truck size={16} color={colors.muted} />
+                    <Text style={styles.addonLabel}>2nd Truck</Text>
+                  </View>
+                  <View style={styles.addonInputWrap}>
+                    <Text style={styles.dollarSign}>$</Text>
+                    <TextInput
+                      testID="wizard-second-truck"
+                      keyboardType="decimal-pad"
+                      style={styles.addonInput}
+                      placeholder="0"
+                      placeholderTextColor={colors.faint}
+                      value={data.second_truck}
+                      onChangeText={(v) => set("second_truck", v)}
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.addonRow}>
+                  <View style={styles.addonLabelWrap}>
+                    <Wrench size={16} color={colors.muted} />
+                    <Text style={styles.addonLabel}>Tire Plug</Text>
+                  </View>
+                  <View style={styles.addonInputWrap}>
+                    <Text style={styles.dollarSign}>$</Text>
+                    <TextInput
+                      testID="wizard-tire-plug"
+                      keyboardType="decimal-pad"
+                      style={styles.addonInput}
+                      placeholder="0"
+                      placeholderTextColor={colors.faint}
+                      value={data.tire_plug}
+                      onChangeText={(v) => set("tire_plug", v)}
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.addonRow}>
+                  <View style={styles.addonLabelWrap}>
+                    <Route size={16} color={colors.muted} />
+                    <Text style={styles.addonLabel}>Deadhead ({money(DEADHEAD_RATE)}/mi)</Text>
+                  </View>
+                  <View style={styles.addonInputWrap}>
+                    <TextInput
+                      testID="wizard-deadhead-miles"
+                      keyboardType="decimal-pad"
+                      style={styles.addonInput}
+                      placeholder="0 mi"
+                      placeholderTextColor={colors.faint}
+                      value={data.deadhead_miles}
+                      onChangeText={(v) => set("deadhead_miles", v)}
+                    />
+                  </View>
+                </View>
+                {totals.deadhead > 0 && (
+                  <Text style={styles.deadheadNote}>
+                    {data.deadhead_miles} mi × {money(DEADHEAD_RATE)} = {money(totals.deadhead)}
+                  </Text>
+                )}
+
+                <Pressable
+                  testID="wizard-tax-toggle"
+                  onPress={() => set("tax_on", !data.tax_on)}
+                  style={[styles.taxRow, data.tax_on && styles.taxRowActive]}
+                >
+                  <View style={styles.addonLabelWrap}>
+                    <Percent size={16} color={data.tax_on ? colors.brand : colors.muted} />
+                    <Text style={[styles.addonLabel, data.tax_on && { color: colors.brand }]}>
+                      6% MI Sales Tax
+                    </Text>
+                  </View>
+                  <View style={[styles.checkbox, data.tax_on && styles.checkboxOn]}>
+                    {data.tax_on && <Check size={14} color={colors.onBrand} />}
+                  </View>
+                </Pressable>
+
+                <View style={styles.totalBox}>
+                  <View style={styles.totalRow}>
+                    <Text style={styles.totalLabel}>Subtotal</Text>
+                    <Text style={styles.totalVal}>{money(totals.subtotal)}</Text>
+                  </View>
+                  {data.tax_on && (
+                    <View style={styles.totalRow}>
+                      <Text style={styles.totalLabel}>Tax (6%)</Text>
+                      <Text style={styles.totalVal}>{money(totals.tax)}</Text>
+                    </View>
+                  )}
+                  <View style={[styles.totalRow, styles.grandRow]}>
+                    <Text style={styles.grandLabel}>TOTAL</Text>
+                    <Text style={styles.grandVal}>{money(totals.total)}</Text>
+                  </View>
                 </View>
               </>
             )}
@@ -272,7 +422,17 @@ export default function Wizard() {
                 {data.driver_name}
                 {data.service ? ` · ${data.service}` : ""}
               </Text>
-              <Text style={styles.reviewAmount}>{money(parseFloat(data.amount) || 0)}</Text>
+              <Text style={styles.reviewAmount}>{money(totals.total)}</Text>
+              {!isBattery && totals.total !== totals.base && (
+                <Text style={styles.reviewBreakdown}>
+                  Base {money(totals.base)}
+                  {totals.equip > 0 ? ` · Equip ${money(totals.equip)}` : ""}
+                  {totals.truck2 > 0 ? ` · 2nd Truck ${money(totals.truck2)}` : ""}
+                  {totals.plug > 0 ? ` · Plug ${money(totals.plug)}` : ""}
+                  {totals.deadhead > 0 ? ` · Deadhead ${money(totals.deadhead)}` : ""}
+                  {totals.tax > 0 ? ` · Tax ${money(totals.tax)}` : ""}
+                </Text>
+              )}
             </View>
             <View style={styles.payRow}>
               <Pressable
@@ -307,6 +467,7 @@ export default function Wizard() {
               {saving ? <ActivityIndicator color={colors.muted} /> : <Clock size={16} color={colors.muted} />}
               <Text style={styles.laterText}>Add unmarked — mark payment later</Text>
             </Pressable>
+            <Text style={styles.cardFeeHint}>Card payments add a 4% processing fee.</Text>
           </View>
         )}
       </KeyboardAwareScrollView>
@@ -390,6 +551,53 @@ const styles = StyleSheet.create({
   },
   amountInput: { flex: 1, color: colors.onSurface, fontFamily: fonts.monoBold, fontSize: 30, height: 68, marginLeft: spacing.sm },
   hint: { color: colors.faint, fontFamily: fonts.displayBold, fontSize: 11, letterSpacing: 0.5 },
+  sectionLabel: { color: colors.faint, fontFamily: fonts.displayBold, fontSize: 11, letterSpacing: 1, marginTop: spacing.sm },
+  addonRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface2,
+    paddingLeft: spacing.md,
+    height: 52,
+  },
+  addonLabelWrap: { flexDirection: "row", alignItems: "center", gap: spacing.sm, flex: 1 },
+  addonLabel: { color: colors.onSurface, fontFamily: fonts.display, fontSize: 14 },
+  addonInputWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderLeftWidth: 1,
+    borderLeftColor: colors.border,
+    paddingHorizontal: spacing.md,
+    height: 52,
+    width: 120,
+  },
+  dollarSign: { color: colors.faint, fontFamily: fonts.mono, fontSize: 16 },
+  addonInput: { flex: 1, color: colors.onSurface, fontFamily: fonts.monoBold, fontSize: 16, height: 52, marginLeft: 4, textAlign: "right" },
+  deadheadNote: { color: colors.muted, fontFamily: fonts.mono, fontSize: 12, textAlign: "right", marginTop: -spacing.xs },
+  taxRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface2,
+    paddingHorizontal: spacing.md,
+    height: 52,
+  },
+  taxRowActive: { borderColor: colors.brand },
+  checkbox: { width: 24, height: 24, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
+  checkboxOn: { backgroundColor: colors.brand, borderColor: colors.brand },
+  totalBox: { borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface2, padding: spacing.md, gap: spacing.xs, marginTop: spacing.sm },
+  totalRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  totalLabel: { color: colors.muted, fontFamily: fonts.display, fontSize: 13 },
+  totalVal: { color: colors.onSurface, fontFamily: fonts.mono, fontSize: 14 },
+  grandRow: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.xs, marginTop: spacing.xs },
+  grandLabel: { color: colors.brand, fontFamily: fonts.displayBold, fontSize: 14, letterSpacing: 1 },
+  grandVal: { color: colors.brand, fontFamily: fonts.monoBold, fontSize: 20 },
+  reviewBreakdown: { color: colors.muted, fontFamily: fonts.mono, fontSize: 11, textAlign: "center", marginTop: spacing.sm, paddingHorizontal: spacing.md },
+  cardFeeHint: { color: colors.faint, fontFamily: fonts.display, fontSize: 12, textAlign: "center" },
   serviceGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   serviceCard: {
     width: "48%",

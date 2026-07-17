@@ -28,6 +28,9 @@ export default function SettingsScreen() {
   const [address, setAddress] = useState(settings.address);
   const [logo, setLogo] = useState(settings.logo_base64);
   const [accent, setAccent] = useState(settings.accent_color);
+  const [taxPct, setTaxPct] = useState(String((settings.sales_tax_pct ?? 0.06) * 100));
+  const [cardPct, setCardPct] = useState(String((settings.card_fee_pct ?? 0.04) * 100));
+  const [deadheadRate, setDeadheadRate] = useState(String(settings.deadhead_rate ?? 3.5));
   const [saving, setSaving] = useState(false);
   const [remindersOn, setRemindersOn] = useState(false);
   const [blocked, setBlocked] = useState(false);
@@ -38,6 +41,9 @@ export default function SettingsScreen() {
   useEffect(() => {
     setName(settings.company_name); setPhone(settings.phone); setAddress(settings.address);
     setLogo(settings.logo_base64); setAccent(settings.accent_color);
+    setTaxPct(String((settings.sales_tax_pct ?? 0.06) * 100));
+    setCardPct(String((settings.card_fee_pct ?? 0.04) * 100));
+    setDeadheadRate(String(settings.deadhead_rate ?? 3.5));
   }, [settings]);
 
   useEffect(() => {
@@ -109,7 +115,12 @@ export default function SettingsScreen() {
 
   const onSave = async () => {
     setSaving(true);
-    const ok = await save({ company_name: name.trim(), phone, address, logo_base64: logo, accent_color: accent });
+    const ok = await save({
+      company_name: name.trim(), phone, address, logo_base64: logo, accent_color: accent,
+      sales_tax_pct: (parseFloat(taxPct) || 0) / 100,
+      card_fee_pct: (parseFloat(cardPct) || 0) / 100,
+      deadhead_rate: parseFloat(deadheadRate) || 0,
+    });
     setSaving(false);
     toast.show(ok ? "Company settings saved" : "Saved offline — will sync", ok ? "success" : "info");
   };
@@ -137,6 +148,35 @@ export default function SettingsScreen() {
           ))}
         </View>
         <Text style={styles.hint}>Accent updates the logo/brand metadata now; full in-app recolor applies on the next app update.</Text>
+
+        <View style={styles.remCard}>
+          <View style={styles.remHead}>
+            <Text style={styles.remTitle}>PRICING & FEES</Text>
+          </View>
+          <Text style={styles.hint}>Used to auto-calculate call totals in the Cash Call wizard.</Text>
+          <View style={styles.feeRow}>
+            <Text style={styles.feeLabel}>MI Sales Tax</Text>
+            <View style={styles.feeInputWrap}>
+              <TextInput testID="settings-tax-pct" style={styles.feeInput} keyboardType="decimal-pad" value={taxPct} onChangeText={setTaxPct} placeholderTextColor={colors.faint} />
+              <Text style={styles.feeUnit}>%</Text>
+            </View>
+          </View>
+          <View style={styles.feeRow}>
+            <Text style={styles.feeLabel}>Card Processing Fee</Text>
+            <View style={styles.feeInputWrap}>
+              <TextInput testID="settings-card-pct" style={styles.feeInput} keyboardType="decimal-pad" value={cardPct} onChangeText={setCardPct} placeholderTextColor={colors.faint} />
+              <Text style={styles.feeUnit}>%</Text>
+            </View>
+          </View>
+          <View style={styles.feeRow}>
+            <Text style={styles.feeLabel}>Deadhead Rate</Text>
+            <View style={styles.feeInputWrap}>
+              <Text style={styles.feeUnit}>$</Text>
+              <TextInput testID="settings-deadhead-rate" style={styles.feeInput} keyboardType="decimal-pad" value={deadheadRate} onChangeText={setDeadheadRate} placeholderTextColor={colors.faint} />
+              <Text style={styles.feeUnit}>/mi</Text>
+            </View>
+          </View>
+        </View>
 
         <View style={styles.remCard}>
           <View style={styles.remHead}>
@@ -253,6 +293,11 @@ const styles = StyleSheet.create({
   hint: { color: colors.faint, fontSize: 11 },
   remCard: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2, padding: spacing.md, gap: spacing.sm },
   remHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  feeRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  feeLabel: { flex: 1, color: colors.onSurface, fontSize: 14 },
+  feeInputWrap: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, paddingHorizontal: spacing.sm, height: 44 },
+  feeInput: { color: colors.onSurface, fontFamily: fonts.monoBold, fontSize: 16, minWidth: 44, textAlign: "center" },
+  feeUnit: { color: colors.faint, fontFamily: fonts.mono, fontSize: 13 },
   remTitle: { flex: 1, color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 13, letterSpacing: 1 },
   switch: { width: 52, height: 30, borderRadius: 15, backgroundColor: colors.border, padding: 3, justifyContent: "center" },
   switchOn: { backgroundColor: colors.brand },

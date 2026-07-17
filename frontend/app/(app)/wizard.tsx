@@ -24,12 +24,11 @@ import {
 } from "lucide-react-native";
 
 import { useLedger, PaymentMethod } from "@/src/context/LedgerContext";
+import { useSettings } from "@/src/context/SettingsContext";
 import { useToast } from "@/src/context/ToastContext";
 import { colors, fonts, spacing } from "@/src/theme";
 import { money } from "@/src/lib/format";
 
-const DEADHEAD_RATE = 3.5;
-const TAX_RATE = 0.06;
 const numOf = (v: string) => parseFloat(v) || 0;
 
 const CASH_STEPS = ["driver", "amount", "service", "source", "phone", "ticket", "payment"] as const;
@@ -54,6 +53,11 @@ export default function Wizard() {
   const isBattery = mode === "battery";
   const steps = isBattery ? BATTERY_STEPS : CASH_STEPS;
   const { services, providers, driverNames, driverSuggestions, createCall } = useLedger();
+  const { settings } = useSettings();
+
+  const DEADHEAD_RATE = settings.deadhead_rate ?? 3.5;
+  const TAX_RATE = settings.sales_tax_pct ?? 0.06;
+  const CARD_FEE_PCT = settings.card_fee_pct ?? 0.04;
 
   const [idx, setIdx] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -87,7 +91,7 @@ export default function Wizard() {
     const subtotal = isBattery ? base : base + equip + truck2 + plug + deadhead;
     const tax = !isBattery && data.tax_on ? subtotal * TAX_RATE : 0;
     return { base, equip, truck2, plug, miles, deadhead, subtotal, tax, total: subtotal + tax };
-  }, [data, isBattery]);
+  }, [data, isBattery, DEADHEAD_RATE, TAX_RATE]);
 
   const allDrivers = useMemo(
     () => [...new Set([...driverNames, ...driverSuggestions])].sort(),
@@ -95,6 +99,17 @@ export default function Wizard() {
   );
 
   const canNext = step === "driver" ? data.driver_name.trim().length > 0 : true;
+
+  const taxPctLabel = `${Math.round(TAX_RATE * 100)}%`;
+  const cardPctLabel = `${Math.round(CARD_FEE_PCT * 100)}%`;
+  const reviewSubtitle = data.driver_name + (data.service ? ` · ${data.service}` : "");
+  const breakdownParts = [`Base ${money(totals.base)}`];
+  if (totals.equip > 0) breakdownParts.push(`Equip ${money(totals.equip)}`);
+  if (totals.truck2 > 0) breakdownParts.push(`2nd Truck ${money(totals.truck2)}`);
+  if (totals.plug > 0) breakdownParts.push(`Plug ${money(totals.plug)}`);
+  if (totals.deadhead > 0) breakdownParts.push(`Deadhead ${money(totals.deadhead)}`);
+  if (totals.tax > 0) breakdownParts.push(`Tax ${money(totals.tax)}`);
+  const breakdownStr = breakdownParts.join("  ·  ");
 
   const submit = async (paymentMethod: PaymentMethod) => {
     setSaving(true);
@@ -319,7 +334,7 @@ export default function Wizard() {
                   <View style={styles.addonLabelWrap}>
                     <Percent size={16} color={data.tax_on ? colors.brand : colors.muted} />
                     <Text style={[styles.addonLabel, data.tax_on && { color: colors.brand }]}>
-                      6% MI Sales Tax
+                      {taxPctLabel} MI Sales Tax
                     </Text>
                   </View>
                   <View style={[styles.checkbox, data.tax_on && styles.checkboxOn]}>
@@ -334,7 +349,7 @@ export default function Wizard() {
                   </View>
                   {data.tax_on && (
                     <View style={styles.totalRow}>
-                      <Text style={styles.totalLabel}>Tax (6%)</Text>
+                      <Text style={styles.totalLabel}>Tax ({taxPctLabel})</Text>
                       <Text style={styles.totalVal}>{money(totals.tax)}</Text>
                     </View>
                   )}
@@ -418,21 +433,11 @@ export default function Wizard() {
         {step === "payment" && (
           <View style={{ gap: spacing.lg }}>
             <View style={styles.reviewBox}>
-              <Text style={styles.reviewSub}>
-                {data.driver_name}
-                {data.service ? ` · ${data.service}` : ""}
-              </Text>
+              <Text style={styles.reviewSub}>{reviewSubtitle}</Text>
               <Text style={styles.reviewAmount}>{money(totals.total)}</Text>
-              {!isBattery && totals.total !== totals.base && (
-                <Text style={styles.reviewBreakdown}>
-                  Base {money(totals.base)}
-                  {totals.equip > 0 ? ` · Equip ${money(totals.equip)}` : ""}
-                  {totals.truck2 > 0 ? ` · 2nd Truck ${money(totals.truck2)}` : ""}
-                  {totals.plug > 0 ? ` · Plug ${money(totals.plug)}` : ""}
-                  {totals.deadhead > 0 ? ` · Deadhead ${money(totals.deadhead)}` : ""}
-                  {totals.tax > 0 ? ` · Tax ${money(totals.tax)}` : ""}
-                </Text>
-              )}
+              {!isBattery && totals.total !== totals.base ? (
+                <Text style={styles.reviewBreakdown}>{breakdownStr}</Text>
+              ) : null}
             </View>
             <View style={styles.payRow}>
               <Pressable
@@ -467,7 +472,7 @@ export default function Wizard() {
               {saving ? <ActivityIndicator color={colors.muted} /> : <Clock size={16} color={colors.muted} />}
               <Text style={styles.laterText}>Add unmarked — mark payment later</Text>
             </Pressable>
-            <Text style={styles.cardFeeHint}>Card payments add a 4% processing fee.</Text>
+            <Text style={styles.cardFeeHint}>Card payments add a {cardPctLabel} processing fee.</Text>
           </View>
         )}
       </KeyboardAwareScrollView>

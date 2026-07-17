@@ -108,3 +108,17 @@ Added and tested (31/31 backend + full frontend E2E, iteration_4):
   NOTE: reminders only FIRE on a real dev/production BUILD — not Expo Go or web preview (config UI works everywhere).
 - Weekly AAA scorecard: DONE via native Share/Export button on the Scorecard screen.
 - (Deferred) Emergent server push (broadcast to phones) — needs google-services.json + deploy/build.
+
+## Expansion Batch 5 (2026-07-17) — Dynamic Pricing & Fee Overhaul (tested, iteration_8)
+- **Cash Call wizard "How much?" step** now itemizes: editable SERVICE PRICE (base) + service quick-fill,
+  ADD-ONS with typed $ amounts (Extra Equipment, 2nd Truck, Tire Plug), Deadhead miles (# × $/mi auto),
+  and an optional 6% MI Sales Tax toggle. Live Subtotal / Tax / TOTAL box; payment step shows total +
+  internal breakdown. Battery mode keeps the simple single-amount input.
+- **Backend** (`server.py`): `EntryIn` accepts base_amount, extra_equipment, second_truck, tire_plug,
+  deadhead_miles, tax_applied. POST /entries computes deadhead_amount = miles×deadhead_rate, subtotal,
+  tax_amount (subtotal×sales_tax_pct when tax_applied), and authoritative `amount` = subtotal+tax.
+  entry_public returns all breakdown fields. Dashboard/P&L unchanged (still read `amount`).
+- **Settings-driven rates**: settings now hold sales_tax_pct (0.06), card_fee_pct (0.04), deadhead_rate (3.5).
+  /summary card fee math uses card_fee_pct (was hardcoded 0.04). Owner edits all three in Company Settings →
+  PRICING & FEES. Pre-existing settings docs fall back to defaults (no migration needed).
+  Wizard reads rates live via SettingsContext (single source of truth).

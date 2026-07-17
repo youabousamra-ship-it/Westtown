@@ -8,6 +8,9 @@ export type Settings = {
   accent_color: string;
   phone: string;
   address: string;
+  sales_tax_pct: number;
+  card_fee_pct: number;
+  deadhead_rate: number;
 };
 
 const DEFAULTS: Settings = {
@@ -16,6 +19,9 @@ const DEFAULTS: Settings = {
   accent_color: "#5FBB2F",
   phone: "810-237-1100",
   address: "3830 Corunna Rd, Flint, MI 48532",
+  sales_tax_pct: 0.06,
+  card_fee_pct: 0.04,
+  deadhead_rate: 3.5,
 };
 
 type Ctx = {

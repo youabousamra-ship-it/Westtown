@@ -716,6 +716,14 @@ async def schedule(date: str, u: dict = Depends(get_current_user)):
     return {"date": date, "weekday": wd, "roster": roster}
 
 
+@api.get("/schedule/active-weekdays")
+async def active_weekdays(u: dict = Depends(get_current_user)):
+    emps = await db.employees.find({"company_id": COMPANY, "active": True}, {"_id": 0, "schedule": 1}).to_list(2000)
+    active = [wd for wd in WEEKDAYS
+              if any((e.get("schedule") or {}).get(wd, "") not in ("", "off") for e in emps)]
+    return {"weekdays": active}
+
+
 class OverrideIn(BaseModel):
     date: str
     employee_id: str

@@ -97,11 +97,14 @@ Added and tested (31/31 backend + full frontend E2E, iteration_4):
 - Note: AI uses the Emergent universal key (balance top-up via Profile → Universal Key).
 
 ### Reminders / notifications
-- **On-device daily reminders** (expo-notifications, local — no Firebase/server): morning 7:00 AM
-  (truck checks + AAA surveys) and end-of-shift at 5 PM / 7 PM / 9 PM / 1 AM (turn in cash, paperwork,
-  clean cab). Toggle + permission flow + "Open Settings" fallback in Company Settings screen; enabled
-  flag persisted; schedules are idempotent (cancel-all then reschedule). Lib: src/lib/notifications.ts.
-  NOTE: only fires on a real dev/production BUILD — not Expo Go or web preview (informed user).
-- expo-notifications plugin added to app.json.
+- **On-device daily reminders** (expo-notifications, local — no Firebase/server), fully editable in
+  Company Settings: add/remove reminders, edit each label/message/time (12h + AM/PM), enable per-row.
+  Defaults: 7 AM truck-check + AAA (schedule-aware) and end-of-shift at 5/7/9 PM + 1 AM. Config
+  persisted in storage (reminders_config); schedules are idempotent (cancel-all then reschedule).
+- **Schedule-aware morning reminder**: fires only on weekdays a driver is scheduled (WEEKLY triggers
+  built from GET /schedule/active-weekdays, which reads employees' weekly schedule). Per-reminder
+  "Only on scheduled work days" toggle. Falls back to daily if the schedule can't be fetched (offline).
+- Lib: src/lib/notifications.ts. expo-notifications plugin in app.json.
+  NOTE: reminders only FIRE on a real dev/production BUILD — not Expo Go or web preview (config UI works everywhere).
 - Weekly AAA scorecard: DONE via native Share/Export button on the Scorecard screen.
 - (Deferred) Emergent server push (broadcast to phones) — needs google-services.json + deploy/build.

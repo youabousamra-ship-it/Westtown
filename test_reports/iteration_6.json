@@ -1,0 +1,33 @@
+{
+  "summary": "Tested the New Driver Training module end-to-end (backend + frontend). Backend: 11/11 pytest tests PASSED covering GET /training/checklist (29 items across the 7 expected categories), POST/GET /training with done/total/pct rollup, POST /training/{id}/mark upsert (default trainer = current user, custom trainer accepted, toggle-off works), GET /training/{id} merged checklist, PATCH /training/{id} status/trainer/notes, DELETE /training/{id} owner-only (dispatcher registered via /auth/register + owner-approved via /staff/{id} received 403 as required) and cascade-delete of training_progress. Frontend: on mobile viewport 390x844, logged in as Owner 1 via PIN keypad (9298), navigated directly to /training, tapped NEW DRIVER, added trainee, opened detail (all 29 items grouped under 7 categories rendered), toggled item 0 -> subtitle updated to '1/29 complete · 3%' and progress bar filled + item showed '✓ Owner 1 · <date>' meta, tapped MARK GRADUATED -> trainee status became completed and list card shows 'Graduated · cleared for solo' with green check avatar, then owner Trash2 delete removed the trainee. All test data cleaned up. No deprecated Expo packages found in training screen; no React Native red screens; no console errors beyond the pre-existing 'useNativeDriver'/'props.pointerEvents' web-preview warnings (not blocking).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_training.py",
+    "/app/test_reports/pytest/pytest_training.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Route ordering in server.py is fine: /training/checklist is declared before /training/{tid}, so FastAPI resolves the literal path first. If anyone reorders these later, /checklist would be interpreted as a trainee id and return 404.",
+    "PATCH /api/training/{tid} does not validate the status value — any string is accepted (e.g. status='foo' would silently be stored). Consider constraining to {'in_training','completed'} via Literal.",
+    "POST /training does not validate that name is non-empty; an empty string will be inserted. The frontend guards this, but the backend should too."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_training.py (new)",
+    "/app/test_reports/pytest/pytest_training.xml (new)"
+  ],
+  "success_rate": {"backend": "100% (11/11)", "frontend": "100% (add/open/toggle/graduate/delete all working)"},
+  "seed_data_creation": "Created and then deleted: several TEST_Trainee_* records via API (see test_training.py autouse cleanup fixture), one TEST_UI_Trainee via the UI (deleted at end of test), and one dispatcher user TEST_dispatch_<pin> approved via /staff and deleted after DELETE-forbidden test. Final DB state verified clean (no TEST_ trainees remain).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Training module is fully working. If retesting later, reuse /app/backend/tests/test_training.py — it self-cleans via module-scoped fixture. Owner PIN 9298 (Owner 1), dispatcher registration requires a 4-digit PIN not already taken (test picks one from the current time).",
+  "rca_of_issue": "N/A — no bugs found."
+}

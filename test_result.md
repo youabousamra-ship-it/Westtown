@@ -206,6 +206,20 @@ backend:
           comment: "Returns today's sales, calls, unturned_cash, fleet_attention, open_complaints, clocked_in, vehicles_on_lot. Verified via curl."
   - task: "Fuel management (/fuel, /fuel/sources, /fuel/summary)"
     implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Seeded on-site 1000-gal diesel tank + 3 station accounts. Tank level math, MPG, theft anomalies, cascade expenses. Verified via curl."
+        - working: true
+          agent: "testing"
+          comment: "Iteration 5: fuel fully passed incl. cascade expense + owner-only + anomaly."
+  - task: "New driver training (/training checklist/CRUD/mark)"
+    implemented: true
     working: "NA"
     file: "backend/server.py"
     stuck_count: 0
@@ -214,7 +228,7 @@ backend:
     status_history:
         - working: "NA"
           agent: "main"
-          comment: "Seeded on-site 1000-gal diesel tank + 3 station accounts (Amoco N Ballenger gas, Amoco W Court diesel, Marathon N Saginaw diesel). Log deliveries (into tank) + truck fills; tank level = deliveries-pulls capped at capacity, low<25%. Per-truck MPG (odometer-based) + gallons + theft anomaly detection (fill>1.6x avg). Deliveries + station-paid fills auto-create diesel/gas expense feeding P&L (cascade-deletes). Verified tank 800/1000 via curl."
+          comment: "29-item seeded checklist across 7 categories. GET /training/checklist, GET /training (trainees w/ progress %), POST add trainee, PATCH status/trainer/notes, DELETE owner-only (cascades progress), GET /training/{id} detail, POST /training/{id}/mark upserts item completion w/ trainer+date. Verified via curl (2/29 -> 7%)."
 
 frontend:
   - task: "Fleet screen: new fields, alert badges, maintenance/expenses tabs"
@@ -316,6 +330,17 @@ frontend:
         - working: "NA"
           agent: "main"
           comment: "Tank gauge (low warning), anomalies panel, MPG-by-truck, recent entries; log form toggles TRUCK FILL-UP vs TANK DELIVERY with source/truck pickers. Verified via screenshot."
+  - task: "Driver Training screen (trainees list, checklist detail, graduate)"
+    implemented: true
+    working: "NA"
+    file: "frontend/app/(app)/training.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "List of trainees w/ progress bars + add; detail view groups checklist by category, tap toggles item (records trainer+date), progress bar updates, MARK GRADUATED sets status. Verified via screenshot E2E (added trainee, marked item -> 1/29 3%)."
 
 metadata:
   created_by: "main_agent"
@@ -324,21 +349,12 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Custom date-range analytics (period=custom&date_from&date_to)"
-    - "Driver scorecard (/scorecard GET all, POST owner; company AAA vs goal 90)"
-    - "Dashboard snapshot (/dashboard/snapshot)"
-    - "Fuel management (/fuel, /fuel/sources, /fuel/summary)"
-    - "Driver reminders (/reminders GET/POST/PATCH/DELETE, seeded 35 items)"
-    - "Time Clock punch-in truck-check + AAA reminder modal"
-    - "Dashboard Today's Snapshot card + daily AAA reminder bar"
-    - "Fuel Management screen (tank gauge, MPG, log fill/delivery)"
-    - "Driver Scorecard screen (weekly, AAA goal, owner edit modal)"
+    - "New driver training (/training checklist/CRUD/mark)"
+    - "Driver Training screen (trainees list, checklist detail, graduate)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
 
 agent_communication:
     - agent: "main"
-      message: "SECOND batch: added custom date-range P&L, driver reminders (seeded 35), driver scorecard (AAA goal 90%), punch-in truck-check + AAA reminder modal, Dashboard Today's Snapshot + daily AAA bar, and Fuel Management (on-site 1000-gal diesel tank + 3 station accounts, MPG, theft anomaly detection). All backend smoke-tested via curl (200s, correct computed tank level/MPG). Frontend renders (screenshots). Please test the new backend endpoints and new frontend flows. Owner PIN 9298. Role rules: reminders POST/PATCH/DELETE owner-only; scorecard POST owner-only (GET all); fuel source add/delete + fuel delete owner-only. Fuel deliveries + station-paid fills must create a matching expense (source='fuel') that cascade-deletes. Previous batch (Fleet/Maintenance/Storage/Safety) already passed iteration_4 — no need to re-test those unless touched."
-    - agent: "testing"
-      message: "(previous) Iteration 4: 31/31 backend pass; new screens verified E2E; cascade issue on maintenance-expense reported and since FIXED by main."
+      message: "THIRD batch: New Driver Training module. Backend: 29-item seeded checklist (7 categories), trainees CRUD, per-item mark w/ trainer+date, progress %; DELETE owner-only cascades progress. Frontend: training.tsx list+detail, tap-to-toggle checklist, graduate. Smoke-tested via curl + screenshot E2E. Please test the /training endpoints (owner vs dispatcher: DELETE owner-only, everything else all roles) and the Training screen flow. Owner PIN 9298. Prior batches (iteration_4, iteration_5) passed — don't re-test those."

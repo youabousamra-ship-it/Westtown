@@ -1,6 +1,6 @@
 import { View, Text, StyleSheet, Pressable, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
-import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning, Receipt, Warehouse, ShieldCheck, ListChecks, Trophy, Fuel } from "lucide-react-native";
+import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning, Receipt, Warehouse, ShieldCheck, ListChecks, Trophy, Fuel, GraduationCap } from "lucide-react-native";
 import ScreenHeader from "@/src/components/ScreenHeader";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, fonts, spacing } from "@/src/theme";
@@ -14,6 +14,7 @@ export default function More() {
     { key: "analytics", label: "Analytics & P&L", desc: "Sales by day, week, month, year", Icon: LineChart, to: "/(app)/analytics", show: true },
     { key: "timeclock", label: "Time Clock", desc: "Punch employees in / out, hours", Icon: Clock, to: "/(app)/timeclock", show: true },
     { key: "employees", label: "Employees & Drivers", desc: "Info, wages, weekly schedule", Icon: Users, to: "/(app)/employees", show: true },
+    { key: "training", label: "Driver Training", desc: "New driver one-on-one checklist", Icon: GraduationCap, to: "/(app)/training", show: true },
     { key: "fleet", label: "Fleet & Trucks", desc: "VIN, alerts, maintenance, expenses", Icon: Truck, to: "/(app)/fleet", show: true },
     { key: "fuel", label: "Fuel", desc: "Diesel tank, fill-ups, MPG", Icon: Fuel, to: "/(app)/fuel", show: true },
     { key: "storage", label: "Storage Yard", desc: "Impound lot, fees, lien tracking", Icon: Warehouse, to: "/(app)/storage", show: true },

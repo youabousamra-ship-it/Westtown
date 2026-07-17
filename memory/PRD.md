@@ -122,3 +122,12 @@ Added and tested (31/31 backend + full frontend E2E, iteration_4):
   /summary card fee math uses card_fee_pct (was hardcoded 0.04). Owner edits all three in Company Settings →
   PRICING & FEES. Pre-existing settings docs fall back to defaults (no migration needed).
   Wizard reads rates live via SettingsContext (single source of truth).
+
+## Batch 6 (2026-07-17) — Analytics tax/fee breakdown + CRM-in-wizard
+- **P1 Analytics/Dashboard tax & fees**: /analytics and /summary now return tax_collected, addons_total,
+  deadhead_total, card_fee_total (tax/add-ons are rolled into total_sales but surfaced separately).
+  Analytics screen shows a "TAX & FEES" panel when any are non-zero.
+- **P2 CRM in wizard**: new GET /customers/lookup?phone= returns matching CRM customer + tow-history
+  stats (calls, total_spent, last_call) + recent tows. Wizard phone step debounce-looks-up and shows a
+  "Repeat customer" banner (name, type tag, prior tows, $ spent, last date, notes). Verified E2E.
+- P3 (server.py router refactor) still pending.

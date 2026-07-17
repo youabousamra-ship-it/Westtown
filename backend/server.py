@@ -348,6 +348,10 @@ async def summary(date: str, shift: str = "all", u: dict = Depends(get_current_u
         "canceled_count": len([e for e in rows if e.get("status") == "canceled"]),
         "owed_total": amt([e for e in cash if not e.get("turned_in")]),
         "turned_in_total": amt([e for e in cash if e.get("turned_in")]),
+        "tax_collected": round(sum(float(e.get("tax_amount") or 0) for e in active), 2),
+        "addons_total": round(sum(
+            float(e.get("extra_equipment") or 0) + float(e.get("second_truck") or 0)
+            + float(e.get("tire_plug") or 0) + float(e.get("deadhead_amount") or 0) for e in active), 2),
     }
     drivers: Dict[str, dict] = {}
     for e in active:
@@ -1087,6 +1091,15 @@ async def analytics(period: str = "week", date: Optional[str] = None,
         "calls": len(ents),
         "avg_ticket": round(total / len(ents), 2) if ents else 0,
     }
+    # tax + add-on fee breakdown (rolled into total_sales)
+    s = await db.settings.find_one({"id": "settings"}, {"_id": 0}) or DEFAULT_SETTINGS
+    card_fee_pct = float(s.get("card_fee_pct") or 0.04)
+    totals["tax_collected"] = round(sum(float(e.get("tax_amount") or 0) for e in ents), 2)
+    totals["addons_total"] = round(sum(
+        float(e.get("extra_equipment") or 0) + float(e.get("second_truck") or 0)
+        + float(e.get("tire_plug") or 0) + float(e.get("deadhead_amount") or 0) for e in ents), 2)
+    totals["deadhead_total"] = round(sum(float(e.get("deadhead_amount") or 0) for e in ents), 2)
+    totals["card_fee_total"] = round(totals["card_total"] * card_fee_pct, 2)
     # series buckets
     series = []
     total_days = (end - start).days + 1
@@ -1770,6 +1783,17 @@ async def patch_customer(cid: str, body: CustomerIn, u: dict = Depends(get_curre
 async def del_customer(cid: str, u: dict = Depends(require_owner)):
     await db.customers.delete_one({"id": cid, "company_id": COMPANY})
     return {"ok": True}
+
+
+@api.get("/customers/lookup")
+async def customer_lookup(phone: str, u: dict = Depends(get_current_user)):
+    d = _digits(phone)
+    if not d or len(d) < 7:
+        return {"customer": None, "stats": {"calls": 0, "total_spent": 0.0, "last_call": ""}, "recent": []}
+    rows = await db.customers.find({"company_id": COMPANY}, {"_id": 0}).to_list(5000)
+    match = next((r for r in rows if _digits(r.get("phone", "")) == d), None)
+    history, stats = await _customer_history(phone)
+    return {"customer": match, "stats": stats, "recent": history[:5]}
 
 
 @api.get("/customers/{cid}")

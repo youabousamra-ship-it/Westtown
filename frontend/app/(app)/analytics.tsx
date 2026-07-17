@@ -120,6 +120,16 @@ export default function Analytics() {
               </View>
             </View>
 
+            {(data.totals.tax_collected > 0 || data.totals.addons_total > 0 || data.totals.card_fee_total > 0) && (
+              <View style={styles.panel} testID="tax-fees-panel">
+                <Text style={styles.panelTitle}>TAX &amp; FEES</Text>
+                <Row label="Sales tax collected" value={money(data.totals.tax_collected)} />
+                <Row label="Add-on charges" value={money(data.totals.addons_total)} />
+                {data.totals.deadhead_total > 0 && <Row label="— incl. deadhead" value={money(data.totals.deadhead_total)} />}
+                <Row label="Card processing fees" value={money(data.totals.card_fee_total)} />
+              </View>
+            )}
+
             {owner && data.pnl && (
               <View style={styles.panel} testID="pnl-panel">
                 <Text style={styles.panelTitle}>PROFIT &amp; LOSS</Text>

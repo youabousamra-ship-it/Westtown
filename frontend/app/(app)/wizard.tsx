@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
@@ -26,6 +26,7 @@ import {
 import { useLedger, PaymentMethod } from "@/src/context/LedgerContext";
 import { useSettings } from "@/src/context/SettingsContext";
 import { useToast } from "@/src/context/ToastContext";
+import { apiGet } from "@/src/lib/api";
 import { colors, fonts, spacing } from "@/src/theme";
 import { money } from "@/src/lib/format";
 
@@ -61,6 +62,7 @@ export default function Wizard() {
 
   const [idx, setIdx] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [lookup, setLookup] = useState<any>(null);
   const [data, setData] = useState({
     driver_name: "",
     base: "",
@@ -99,6 +101,29 @@ export default function Wizard() {
   );
 
   const canNext = step === "driver" ? data.driver_name.trim().length > 0 : true;
+
+  // CRM: look up repeat-customer history when a phone number is entered
+  useEffect(() => {
+    if (isBattery) return;
+    const digits = data.customer_phone.replace(/\D/g, "");
+    if (digits.length < 7) {
+      setLookup(null);
+      return;
+    }
+    let alive = true;
+    const t = setTimeout(async () => {
+      try {
+        const r = await apiGet("/customers/lookup", { phone: data.customer_phone });
+        if (alive) setLookup(r.data);
+      } catch {
+        /* ignore lookup errors */
+      }
+    }, 450);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [data.customer_phone, isBattery]);
 
   const taxPctLabel = `${Math.round(TAX_RATE * 100)}%`;
   const cardPctLabel = `${Math.round(CARD_FEE_PCT * 100)}%`;
@@ -406,16 +431,39 @@ export default function Wizard() {
         )}
 
         {step === "phone" && (
-          <TextInput
-            testID="wizard-phone-input"
-            autoFocus
-            keyboardType="phone-pad"
-            style={styles.input}
-            placeholder="Customer phone (optional)"
-            placeholderTextColor={colors.faint}
-            value={data.customer_phone}
-            onChangeText={(v) => set("customer_phone", v)}
-          />
+          <View style={{ gap: spacing.md }}>
+            <TextInput
+              testID="wizard-phone-input"
+              autoFocus
+              keyboardType="phone-pad"
+              style={styles.input}
+              placeholder="Customer phone (optional)"
+              placeholderTextColor={colors.faint}
+              value={data.customer_phone}
+              onChangeText={(v) => set("customer_phone", v)}
+            />
+            {lookup && (lookup.customer || (lookup.stats && lookup.stats.calls > 0)) && (
+              <View style={styles.repeatBanner} testID="wizard-repeat-customer">
+                <View style={styles.repeatHead}>
+                  <User size={16} color={colors.brand} />
+                  <Text style={styles.repeatName}>
+                    {lookup.customer ? lookup.customer.name : "Repeat customer"}
+                  </Text>
+                  {lookup.customer?.ctype && lookup.customer.ctype !== "retail" ? (
+                    <Text style={styles.repeatTag}>{String(lookup.customer.ctype).replace("_", " ").toUpperCase()}</Text>
+                  ) : null}
+                </View>
+                <Text style={styles.repeatSub}>
+                  {lookup.stats.calls} previous tow{lookup.stats.calls === 1 ? "" : "s"}
+                  {lookup.stats.total_spent > 0 ? ` · ${money(lookup.stats.total_spent)} spent` : ""}
+                  {lookup.stats.last_call ? ` · last ${lookup.stats.last_call}` : ""}
+                </Text>
+                {lookup.customer?.notes ? (
+                  <Text style={styles.repeatNotes} numberOfLines={2}>{lookup.customer.notes}</Text>
+                ) : null}
+              </View>
+            )}
+          </View>
         )}
 
         {step === "ticket" && (
@@ -603,6 +651,12 @@ const styles = StyleSheet.create({
   grandVal: { color: colors.brand, fontFamily: fonts.monoBold, fontSize: 20 },
   reviewBreakdown: { color: colors.muted, fontFamily: fonts.mono, fontSize: 11, textAlign: "center", marginTop: spacing.sm, paddingHorizontal: spacing.md },
   cardFeeHint: { color: colors.faint, fontFamily: fonts.display, fontSize: 12, textAlign: "center" },
+  repeatBanner: { borderWidth: 1, borderColor: colors.brand, backgroundColor: colors.surface2, padding: spacing.md, gap: 6 },
+  repeatHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  repeatName: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 15, flexShrink: 1 },
+  repeatTag: { color: colors.onBrand, backgroundColor: colors.brand, fontFamily: fonts.displayBold, fontSize: 9, letterSpacing: 0.5, paddingHorizontal: 6, paddingVertical: 2 },
+  repeatSub: { color: colors.muted, fontFamily: fonts.mono, fontSize: 12 },
+  repeatNotes: { color: colors.faint, fontFamily: fonts.display, fontSize: 12, fontStyle: "italic" },
   serviceGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   serviceCard: {
     width: "48%",

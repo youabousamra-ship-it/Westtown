@@ -97,5 +97,6 @@ Added and tested (31/31 backend + full frontend E2E, iteration_4):
 - Note: AI uses the Emergent universal key (balance top-up via Profile → Universal Key).
 
 ### Still open / next
-- Weekly AAA scorecard email/report (needs an email integration — Resend/SendGrid — provider TBD by user).
+- Weekly AAA scorecard: DONE via native Share/Export button on the Scorecard screen (text report
+  shared through the phone's share sheet — iMessage/email/WhatsApp; works on device build, not web preview).
 - Emergent push notifications for punch-in/AAA reminders (needs deploy + build).

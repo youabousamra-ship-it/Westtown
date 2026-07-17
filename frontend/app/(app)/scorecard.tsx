@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, ScrollView, Modal } from "react-native";
+import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, ScrollView, Modal, Share } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { ChevronLeft, ChevronRight, Pencil, X, Star, Trophy } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, Pencil, X, Star, Trophy, Share2 } from "lucide-react-native";
 import ScreenHeader from "@/src/components/ScreenHeader";
 import { apiGet, mutate, errorMessage } from "@/src/lib/api";
 import { useAuth } from "@/src/context/AuthContext";
@@ -61,6 +61,34 @@ export default function Scorecard() {
 
   const goalMet = data && data.company_aaa >= data.aaa_goal;
 
+  const shareReport = async () => {
+    if (!data) return;
+    const lines = [
+      `WEST TOWN TOWING — Weekly Driver Scorecard`,
+      `${fmtLabel(wb.from)} – ${fmtLabel(wb.to)}`,
+      ``,
+      `Company AAA: ${data.company_aaa}% (goal ${data.aaa_goal}%) — ${data.company_aaa === 0 ? "no data" : goalMet ? "ON TARGET" : "BELOW GOAL"}`,
+      ``,
+    ];
+    if (data.rows.length === 0) {
+      lines.push("No driver activity this week.");
+    } else {
+      data.rows.forEach((r: any) => {
+        lines.push(`• ${r.driver_name}`);
+        lines.push(`   AAA ${r.aaa_survey_score || 0}% · ${r.calls} calls · ${money(r.revenue)}`);
+        const extra = [
+          r.complaints ? `${r.complaints} complaint${r.complaints === 1 ? "" : "s"}` : null,
+          r.on_time_pct ? `on-time ${r.on_time_pct}%` : null,
+          r.cleanliness_score ? `clean ${r.cleanliness_score}%` : null,
+          r.damage_claims ? `${r.damage_claims} damage` : null,
+        ].filter(Boolean).join(" · ");
+        if (extra) lines.push(`   ${extra}`);
+      });
+    }
+    try { await Share.share({ message: lines.join("\n") }); }
+    catch { toast.show("Could not open share", "error"); }
+  };
+
   return (
     <View style={styles.root}>
       <ScreenHeader title="Driver Scorecard" subtitle={`${fmtLabel(wb.from)} – ${fmtLabel(wb.to)}`} />
@@ -69,6 +97,9 @@ export default function Scorecard() {
         <Pressable testID="sc-today" onPress={() => setAnchor(todayStr())}><Text style={styles.navToday}>THIS WEEK</Text></Pressable>
         <Pressable testID="sc-next" onPress={() => setAnchor(addDays(anchor, 7))} style={styles.navBtn}><ChevronRight size={18} color={colors.onSurface} /></Pressable>
       </View>
+      <Pressable testID="sc-share" onPress={shareReport} style={styles.shareBtn}>
+        <Share2 size={16} color={colors.onBrand} /><Text style={styles.shareText}>SHARE WEEKLY REPORT</Text>
+      </Pressable>
 
       <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm, paddingBottom: 60 }} testID="scorecard-content">
         {loading && <ActivityIndicator color={colors.brand} />}
@@ -159,6 +190,8 @@ const styles = StyleSheet.create({
   nav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
   navBtn: { height: 40, width: 44, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
   navToday: { color: colors.brand, fontFamily: fonts.displayBold, fontSize: 12, letterSpacing: 1 },
+  shareBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, backgroundColor: colors.brand, height: 46, marginHorizontal: spacing.lg, marginBottom: spacing.sm },
+  shareText: { color: colors.onBrand, fontFamily: fonts.displayBold, fontSize: 13, letterSpacing: 1 },
   goalCard: { flexDirection: "row", alignItems: "center", gap: spacing.md, borderWidth: 1, backgroundColor: colors.surface2, padding: spacing.md },
   goalLabel: { color: colors.faint, fontFamily: fonts.displayBold, fontSize: 10, letterSpacing: 0.8 },
   goalVal: { fontFamily: fonts.monoBold, fontSize: 24, marginTop: 2 },

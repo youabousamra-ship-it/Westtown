@@ -1028,9 +1028,17 @@ def _range_for(period: str, anchor: str):
 
 
 @api.get("/analytics")
-async def analytics(period: str = "week", date: Optional[str] = None, u: dict = Depends(get_current_user)):
+async def analytics(period: str = "week", date: Optional[str] = None,
+                    date_from: Optional[str] = None, date_to: Optional[str] = None,
+                    u: dict = Depends(get_current_user)):
     anchor = date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    start, end = _range_for(period, anchor)
+    if period == "custom" and date_from and date_to:
+        start = datetime.strptime(date_from, "%Y-%m-%d").date()
+        end = datetime.strptime(date_to, "%Y-%m-%d").date()
+        if end < start:
+            start, end = end, start
+    else:
+        start, end = _range_for(period, anchor)
     sf, ef = start.isoformat(), end.isoformat()
     ents = await db.entries.find({"company_id": COMPANY, "date": {"$gte": sf, "$lte": ef},
                                   "status": {"$ne": "canceled"}}, {"_id": 0}).to_list(50000)
@@ -1047,22 +1055,23 @@ async def analytics(period: str = "week", date: Optional[str] = None, u: dict = 
     }
     # series buckets
     series = []
+    total_days = (end - start).days + 1
     if period == "day":
         for sh, lbl in [("day", "Day"), ("evening", "Evening"), ("night", "Night")]:
             g = [e for e in ents if e.get("shift") == sh]
             series.append({"label": lbl, "sales": amt(g), "calls": len(g)})
-    elif period == "year":
-        for m in range(1, 13):
-            pre = f"{start.year}-{m:02d}"
+    elif total_days > 92:  # long range (incl. year) -> monthly buckets
+        cur = start.replace(day=1)
+        while cur <= end:
+            pre = cur.strftime("%Y-%m")
             g = [e for e in ents if (e.get("date") or "").startswith(pre)]
-            series.append({"label": ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][m-1],
-                           "sales": amt(g), "calls": len(g)})
-    else:  # week or month -> per day
-        days = (end - start).days + 1
-        for i in range(days):
+            series.append({"label": cur.strftime("%b %y"), "sales": amt(g), "calls": len(g)})
+            cur = (cur + timedelta(days=32)).replace(day=1)
+    else:  # week / month / short custom -> per day
+        for i in range(total_days):
             dd = start + timedelta(days=i)
             g = [e for e in ents if e.get("date") == dd.isoformat()]
-            lbl = dd.strftime("%a %-d") if period == "week" else dd.strftime("%-d")
+            lbl = dd.strftime("%-m/%-d") if total_days > 10 else dd.strftime("%a %-d")
             series.append({"label": lbl, "sales": amt(g), "calls": len(g)})
     provs: Dict[str, float] = {}
     for e in ents:
@@ -1261,6 +1270,273 @@ async def del_complaint(cid: str, u: dict = Depends(get_current_user)):
     return {"ok": True}
 
 
+# ----------------------------- driver reminders -----------------------------
+class ReminderIn(BaseModel):
+    category: str = "General"
+    text: str
+    active: bool = True
+
+class ReminderPatch(BaseModel):
+    text: Optional[str] = None
+    category: Optional[str] = None
+    active: Optional[bool] = None
+
+
+@api.get("/reminders")
+async def get_reminders(u: dict = Depends(get_current_user)):
+    rows = await db.reminders.find({"company_id": COMPANY}, {"_id": 0}).sort("order", 1).to_list(2000)
+    return rows
+
+
+@api.post("/reminders")
+async def add_reminder(body: ReminderIn, u: dict = Depends(require_owner)):
+    last = await db.reminders.find({"company_id": COMPANY}, {"_id": 0, "order": 1}).sort("order", -1).to_list(1)
+    order = (last[0]["order"] + 1) if last else 0
+    doc = {"id": new_id(), "company_id": COMPANY, "category": body.category.strip() or "General",
+           "text": body.text.strip(), "active": body.active, "order": order, "created_at": now_iso()}
+    await db.reminders.insert_one(doc)
+    return clean(doc)
+
+
+@api.patch("/reminders/{rid}")
+async def patch_reminder(rid: str, body: ReminderPatch, u: dict = Depends(require_owner)):
+    upd = {k: v for k, v in body.dict().items() if v is not None}
+    await db.reminders.update_one({"id": rid, "company_id": COMPANY}, {"$set": upd})
+    return await db.reminders.find_one({"id": rid}, {"_id": 0})
+
+
+@api.delete("/reminders/{rid}")
+async def del_reminder(rid: str, u: dict = Depends(require_owner)):
+    await db.reminders.delete_one({"id": rid, "company_id": COMPANY})
+    return {"ok": True}
+
+
+# ----------------------------- driver scorecard -----------------------------
+class ScoreIn(BaseModel):
+    driver_name: str
+    date: str = ""                    # week/period the score applies to
+    aaa_survey_score: float = 0       # % 0-100
+    response_time_min: float = 0
+    on_time_pct: float = 0
+    damage_claims: int = 0
+    cleanliness_score: float = 0      # 0-100
+    notes: str = ""
+
+
+@api.post("/scorecard")
+async def save_score(body: ScoreIn, u: dict = Depends(require_owner)):
+    doc = body.dict()
+    doc.update({"id": new_id(), "company_id": COMPANY,
+                "date": body.date or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                "created_by": u["name"], "created_at": now_iso()})
+    await db.driver_scores.insert_one(doc)
+    return clean(doc)
+
+
+@api.get("/scorecard")
+async def scorecard(date_from: str, date_to: str, u: dict = Depends(get_current_user)):
+    ents = await db.entries.find({"company_id": COMPANY, "date": {"$gte": date_from, "$lte": date_to},
+                                  "status": {"$ne": "canceled"}}, {"_id": 0}).to_list(50000)
+    comps = await db.complaints.find({"company_id": COMPANY, "date": {"$gte": date_from, "$lte": date_to},
+                                      "kind": "complaint"}, {"_id": 0}).to_list(5000)
+    insp = await db.inspections.find({"company_id": COMPANY, "date": {"$gte": date_from, "$lte": date_to}},
+                                     {"_id": 0}).to_list(5000)
+    scores = await db.driver_scores.find({"company_id": COMPANY}, {"_id": 0}).sort("date", -1).to_list(5000)
+    emps = await db.employees.find({"company_id": COMPANY}, {"_id": 0, "name": 1}).to_list(2000)
+
+    names = set(e["name"] for e in emps) | set(e.get("driver_name") for e in ents if e.get("driver_name"))
+    latest: Dict[str, dict] = {}
+    for s in scores:  # sorted desc by date -> first seen is latest
+        latest.setdefault(s["driver_name"], s)
+
+    rows = []
+    aaa_vals = []
+    for n in names:
+        de = [e for e in ents if e.get("driver_name") == n]
+        revenue = round(sum(float(e.get("amount") or 0) for e in de), 2)
+        complaints = len([c for c in comps if c.get("driver_name") == n])
+        di = [i for i in insp if i.get("driver_name") == n]
+        insp_done = len(di)
+        insp_passed = len([i for i in di if i.get("passed")])
+        m = latest.get(n, {})
+        aaa = float(m.get("aaa_survey_score") or 0)
+        if aaa > 0:
+            aaa_vals.append(aaa)
+        rows.append({
+            "driver_name": n, "calls": len(de), "revenue": revenue, "complaints": complaints,
+            "inspections_done": insp_done, "inspections_passed": insp_passed,
+            "aaa_survey_score": aaa, "response_time_min": float(m.get("response_time_min") or 0),
+            "on_time_pct": float(m.get("on_time_pct") or 0), "damage_claims": int(m.get("damage_claims") or 0),
+            "cleanliness_score": float(m.get("cleanliness_score") or 0), "notes": m.get("notes", ""),
+        })
+    rows.sort(key=lambda x: -x["revenue"])
+    company_aaa = round(sum(aaa_vals) / len(aaa_vals), 1) if aaa_vals else 0
+    return {"from": date_from, "to": date_to, "rows": rows,
+            "company_aaa": company_aaa, "aaa_goal": 90}
+
+
+# ----------------------------- fuel management -----------------------------
+FUEL_TO_EXPENSE = {"diesel": "diesel", "gas": "other"}
+
+
+class FuelSourceIn(BaseModel):
+    name: str
+    kind: str = "station"          # tank | station
+    fuel_type: str = "diesel"      # diesel | gas | both
+    address: str = ""
+    capacity: float = 0            # gallons (for tank)
+
+
+class FuelIn(BaseModel):
+    kind: str = "fill"             # delivery (into tank) | fill (truck fueled)
+    truck_id: str = ""
+    truck_name: str = ""
+    source: str = "On-site Tank"
+    fuel_type: str = "diesel"
+    gallons: float = 0
+    odometer: float = 0
+    cost: float = 0
+    driver: str = ""
+    date: str
+    notes: str = ""
+
+
+@api.get("/fuel/sources")
+async def get_fuel_sources(u: dict = Depends(get_current_user)):
+    return await db.fuel_sources.find({"company_id": COMPANY}, {"_id": 0}).sort("kind", 1).to_list(200)
+
+
+@api.post("/fuel/sources")
+async def add_fuel_source(body: FuelSourceIn, u: dict = Depends(require_owner)):
+    doc = body.dict()
+    doc.update({"id": new_id(), "company_id": COMPANY, "created_at": now_iso()})
+    await db.fuel_sources.insert_one(doc)
+    return clean(doc)
+
+
+@api.delete("/fuel/sources/{fid}")
+async def del_fuel_source(fid: str, u: dict = Depends(require_owner)):
+    await db.fuel_sources.delete_one({"id": fid, "company_id": COMPANY})
+    return {"ok": True}
+
+
+@api.get("/fuel")
+async def get_fuel(truck_id: Optional[str] = None, date_from: Optional[str] = None,
+                   date_to: Optional[str] = None, u: dict = Depends(get_current_user)):
+    q: Dict[str, Any] = {"company_id": COMPANY}
+    if truck_id:
+        q["truck_id"] = truck_id
+    if date_from and date_to:
+        q["date"] = {"$gte": date_from, "$lte": date_to}
+    return await db.fuel_logs.find(q, {"_id": 0}).sort("date", -1).to_list(5000)
+
+
+@api.post("/fuel")
+async def add_fuel(body: FuelIn, u: dict = Depends(get_current_user)):
+    doc = body.dict()
+    doc.update({"id": new_id(), "company_id": COMPANY, "created_by": u["name"], "created_at": now_iso()})
+    await db.fuel_logs.insert_one(doc)
+    # feed P&L: deliveries into the tank, or station fills that cost money
+    on_tank = "tank" in (body.source or "").lower()
+    if body.cost > 0 and (body.kind == "delivery" or not on_tank):
+        await db.expenses.insert_one({
+            "id": new_id(), "company_id": COMPANY,
+            "category": FUEL_TO_EXPENSE.get(body.fuel_type, "diesel"),
+            "description": f"Fuel {body.kind} — {body.source}" + (f" ({body.truck_name})" if body.truck_name else ""),
+            "amount": round(body.cost, 2), "date": body.date, "truck_id": body.truck_id,
+            "source": "fuel", "fuel_id": doc["id"], "created_by": u["name"], "created_at": now_iso()})
+    if body.truck_id and body.odometer:
+        await db.trucks.update_one({"id": body.truck_id, "company_id": COMPANY}, {"$set": {"mileage": body.odometer}})
+    return clean(doc)
+
+
+@api.delete("/fuel/{fid}")
+async def del_fuel(fid: str, u: dict = Depends(require_owner)):
+    await db.fuel_logs.delete_one({"id": fid, "company_id": COMPANY})
+    await db.expenses.delete_one({"company_id": COMPANY, "source": "fuel", "fuel_id": fid})
+    return {"ok": True}
+
+
+@api.get("/fuel/summary")
+async def fuel_summary(date_from: Optional[str] = None, date_to: Optional[str] = None,
+                       u: dict = Depends(get_current_user)):
+    logs = await db.fuel_logs.find({"company_id": COMPANY}, {"_id": 0}).to_list(50000)
+    sources = await db.fuel_sources.find({"company_id": COMPANY}, {"_id": 0}).to_list(200)
+    tank = next((s for s in sources if s.get("kind") == "tank"), None)
+    capacity = float(tank.get("capacity") or 0) if tank else 0
+    tank_name = tank.get("name") if tank else "On-site Tank"
+
+    # tank level = diesel delivered - diesel pulled from the tank
+    delivered = sum(float(l.get("gallons") or 0) for l in logs
+                    if l.get("kind") == "delivery" and l.get("source") == tank_name)
+    pulled = sum(float(l.get("gallons") or 0) for l in logs
+                 if l.get("kind") == "fill" and l.get("source") == tank_name)
+    level = max(0.0, round(delivered - pulled, 1))
+    if capacity and level > capacity:
+        level = capacity
+    pct = round(level / capacity * 100, 0) if capacity else 0
+
+    # period totals
+    inrange = logs
+    if date_from and date_to:
+        inrange = [l for l in logs if date_from <= (l.get("date") or "") <= date_to]
+    gallons_period = round(sum(float(l.get("gallons") or 0) for l in inrange if l.get("kind") == "fill"), 1)
+    cost_period = round(sum(float(l.get("cost") or 0) for l in inrange), 2)
+
+    # per-truck MPG + gallons + simple theft anomaly detection
+    bytruck: Dict[str, dict] = {}
+    for l in logs:
+        if l.get("kind") != "fill" or not l.get("truck_id"):
+            continue
+        t = bytruck.setdefault(l["truck_id"], {"truck_id": l["truck_id"], "truck_name": l.get("truck_name", ""),
+                                               "fills": [], "gallons": 0.0})
+        t["fills"].append(l)
+        t["gallons"] += float(l.get("gallons") or 0)
+    trucks = []
+    anomalies = []
+    for t in bytruck.values():
+        fills = sorted([f for f in t["fills"] if f.get("odometer")], key=lambda x: float(x["odometer"]))
+        mpg = 0.0
+        if len(fills) >= 2:
+            miles = float(fills[-1]["odometer"]) - float(fills[0]["odometer"])
+            gal = sum(float(f.get("gallons") or 0) for f in fills[1:])
+            mpg = round(miles / gal, 1) if gal > 0 else 0.0
+        gals = [float(f.get("gallons") or 0) for f in t["fills"] if float(f.get("gallons") or 0) > 0]
+        avg_fill = sum(gals) / len(gals) if gals else 0
+        if len(gals) >= 3:
+            for f in t["fills"]:
+                g = float(f.get("gallons") or 0)
+                if g > avg_fill * 1.6 and g - avg_fill > 5:
+                    anomalies.append({"truck_name": t["truck_name"], "date": f.get("date"),
+                                      "gallons": round(g, 1), "avg_fill": round(avg_fill, 1)})
+        trucks.append({"truck_id": t["truck_id"], "truck_name": t["truck_name"],
+                       "gallons": round(t["gallons"], 1), "mpg": mpg, "avg_fill": round(avg_fill, 1)})
+    trucks.sort(key=lambda x: -x["gallons"])
+    return {"tank": {"name": tank_name, "capacity": capacity, "level": level, "pct": pct,
+                     "low": bool(capacity and level < capacity * 0.25)},
+            "gallons_period": gallons_period, "cost_period": cost_period,
+            "trucks": trucks, "anomalies": anomalies}
+
+
+# ----------------------------- dashboard snapshot -----------------------------
+@api.get("/dashboard/snapshot")
+async def snapshot(u: dict = Depends(get_current_user)):
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    ents = await db.entries.find({"company_id": COMPANY, "date": today, "status": {"$ne": "canceled"}},
+                                 {"_id": 0}).to_list(5000)
+    sales = round(sum(float(e.get("amount") or 0) for e in ents), 2)
+    unturned = round(sum(float(e.get("amount") or 0) for e in ents
+                         if e.get("payment_method") == "cash" and not e.get("turned_in")), 2)
+    trucks = await db.trucks.find({"company_id": COMPANY}, {"_id": 0}).to_list(1000)
+    attention = sum(1 for t in trucks if _truck_alerts(t))
+    open_complaints = await db.complaints.count_documents({"company_id": COMPANY, "status": "open"})
+    clocked_in = await db.punches.count_documents({"company_id": COMPANY, "clock_out": None})
+    on_lot = await db.storage.count_documents({"company_id": COMPANY, "status": "stored"})
+    return {"date": today, "sales": sales, "calls": len(ents), "unturned_cash": unturned,
+            "fleet_attention": attention, "open_complaints": open_complaints,
+            "clocked_in": clocked_in, "vehicles_on_lot": on_lot}
+
+
 # ----------------------------- settings -----------------------------
 DEFAULT_SETTINGS = {
     "id": "settings", "company_id": COMPANY, "company_name": "West Town Towing",
@@ -1290,6 +1566,44 @@ SEED_SERVICES = [("Towing", 75), ("Winch Out", 150), ("Jump Start", 45), ("Locko
                  ("Tire Change", 45), ("Fuel Delivery", 45), ("Accident Recovery", 250)]
 SEED_EQUIPMENT = [("Straps", 40), ("Chains", 60), ("Dollies", 120), ("Uniform", 35)]
 
+SEED_REMINDERS = [
+    ("Customer Service", "Greet the customer professionally and introduce yourself & the company."),
+    ("Customer Service", "Confirm the customer's name and vehicle info."),
+    ("Customer Service", "Explain what you're doing before starting work."),
+    ("Customer Service", "Be patient — never argue, yell, or use bad language."),
+    ("Customer Service", "Treat every customer like a 5-star survey."),
+    ("Customer Service", "Ask if they need anything else, then thank them for choosing us."),
+    ("AAA Surveys", "Remind AAA customers about the survey — 5/5 service. Goal: keep our score above 90%."),
+    ("Appearance", "Wear a clean company uniform and keep good hygiene."),
+    ("Appearance", "No smoking smell, loud music, or inappropriate stickers — you represent the company."),
+    ("Truck Cleanliness", "Clean truck inside & out, remove trash, keep the cab organized."),
+    ("Truck Cleanliness", "Clean windows/mirrors, remove old paperwork, report damage immediately."),
+    ("Pre-Shift Inspection", "Check fluids: engine oil, coolant, transmission, brake, washer."),
+    ("Pre-Shift Inspection", "Check tire pressure, all lights, and emergency flashers."),
+    ("Pre-Shift Inspection", "Test winch, straps/chains, wheel lifts, dolly wheels, safety gear."),
+    ("Pre-Shift Inspection", "Walk around the truck and report any problems BEFORE taking it out."),
+    ("Required Equipment", "Confirm: jumper cables, booster pack, tire inflator & plug kit, jack/tools."),
+    ("Required Equipment", "Confirm: fuel can, lockout kit, straps, chains, cones, vest, flashlight, gloves, first aid, forms."),
+    ("Safety", "Always wear a safety vest near traffic and use cones when needed."),
+    ("Safety", "Secure vehicles correctly and double-check straps/chains before moving."),
+    ("Safety", "Never rush a recovery — ask for help if the situation is unsafe."),
+    ("Driving", "No speeding, aggressive driving, or phone use while moving."),
+    ("Driving", "Slow down in rain/snow, watch for ice, avoid damaging property."),
+    ("Weather", "Extra caution in snow/ice; clear equipment; increase following distance; communicate delays."),
+    ("Dispatch Communication", "Keep status/GPS updated, respond quickly, give accurate ETAs."),
+    ("Dispatch Communication", "Notify dispatch before leaving a scene; keep your phone charged."),
+    ("Call Procedure", "Before leaving: confirm location, vehicle type, problem, special instructions."),
+    ("Call Procedure", "At scene: verify vehicle, take photos, document damage, complete paperwork & signatures."),
+    ("Call Procedure", "Before leaving scene: confirm vehicle secured, check surroundings, update dispatch."),
+    ("Damage Prevention", "Photograph & document existing damage before loading; use correct equipment."),
+    ("Money & Paperwork", "Collect payment when required, turn in cash immediately, keep all receipts."),
+    ("Money & Paperwork", "No unauthorized discounts, no missing paperwork, no side jobs with company equipment."),
+    ("Company Property", "No unauthorized passengers or personal use; protect tools; report theft/damage."),
+    ("Facility", "Keep the lot & work areas clean, park trucks properly, follow shop rules."),
+    ("Attitude", "Be professional, dependable, help teammates — every call represents the company."),
+    ("End of Shift", "Fuel if needed, clean cab, remove trash, park correctly, submit paperwork, report issues."),
+]
+
 
 @app.on_event("startup")
 async def startup():
@@ -1305,6 +1619,22 @@ async def startup():
         await db.services.insert_many([{"id": new_id(), "company_id": COMPANY, "name": n, "price": p} for n, p in SEED_SERVICES])
     if await db.equipment.count_documents({"company_id": COMPANY}) == 0:
         await db.equipment.insert_many([{"id": new_id(), "company_id": COMPANY, "name": n, "price": p} for n, p in SEED_EQUIPMENT])
+    if await db.reminders.count_documents({"company_id": COMPANY}) == 0:
+        await db.reminders.insert_many([
+            {"id": new_id(), "company_id": COMPANY, "category": cat, "text": txt,
+             "active": True, "order": i, "created_at": now_iso()}
+            for i, (cat, txt) in enumerate(SEED_REMINDERS)])
+    if await db.fuel_sources.count_documents({"company_id": COMPANY}) == 0:
+        await db.fuel_sources.insert_many([
+            {"id": new_id(), "company_id": COMPANY, "name": "On-site Tank", "kind": "tank",
+             "fuel_type": "diesel", "capacity": 1000, "address": "3830 Corunna Rd, Flint, MI 48532", "created_at": now_iso()},
+            {"id": new_id(), "company_id": COMPANY, "name": "Amoco - N Ballenger", "kind": "station",
+             "fuel_type": "gas", "capacity": 0, "address": "1102 N Ballenger Hwy, Flint, MI 48504", "created_at": now_iso()},
+            {"id": new_id(), "company_id": COMPANY, "name": "Amoco - W Court St", "kind": "station",
+             "fuel_type": "diesel", "capacity": 0, "address": "1324 W Court St, Flint, MI 48503", "created_at": now_iso()},
+            {"id": new_id(), "company_id": COMPANY, "name": "Marathon - N Saginaw", "kind": "station",
+             "fuel_type": "diesel", "capacity": 0, "address": "7022 N Saginaw St, Flint, MI 48505", "created_at": now_iso()},
+        ])
     if not await db.settings.find_one({"id": "settings"}):
         await db.settings.insert_one(dict(DEFAULT_SETTINGS))
     logger.info("Westtown backend seeded/ready")

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState, useEffect, useCallback } from "react";
 import {
   View,
   Text,
@@ -23,6 +23,8 @@ import {
   CloudOff,
   SlidersHorizontal,
   LayoutGrid,
+  Star,
+  X,
 } from "lucide-react-native";
 
 import { useAuth } from "@/src/context/AuthContext";
@@ -31,6 +33,9 @@ import { useNet } from "@/src/context/NetContext";
 import { useSettings } from "@/src/context/SettingsContext";
 import { SHIFTS, prettyDate, addDays, todayStr } from "@/src/lib/shifts";
 import { colors, fonts, spacing } from "@/src/theme";
+import { apiGet } from "@/src/lib/api";
+import { storage } from "@/src/utils/storage";
+import { money } from "@/src/lib/format";
 import CallRow from "@/src/components/CallRow";
 import SummaryPanel from "@/src/components/SummaryPanel";
 
@@ -65,15 +70,56 @@ export default function Dashboard() {
   const unmarked = summary?.totals?.unmarked_count || 0;
   const isToday = date === todayStr();
   const shiftTitle = shift === "all" ? "Full Day Sheet" : SHIFTS.find((s) => s.key === shift)?.full;
+  const owner = user?.role === "owner";
+
+  const [snapshot, setSnapshot] = useState<any>(null);
+  const [aaaDismissed, setAaaDismissed] = useState(true);
+
+  const loadSnapshot = useCallback(async () => {
+    try { const r = await apiGet("/dashboard/snapshot"); setSnapshot(r.data); } catch { /* ignore */ }
+  }, []);
+  useEffect(() => {
+    loadSnapshot();
+    (async () => {
+      const key = `aaa_banner_${todayStr()}`;
+      const done = await storage.getItem(key, false as any);
+      setAaaDismissed(!!done);
+    })();
+  }, [loadSnapshot]);
+
+  const dismissAaa = async () => {
+    setAaaDismissed(true);
+    await storage.setItem(`aaa_banner_${todayStr()}`, true as any);
+  };
 
   const onRefresh = async () => {
     await trySync();
-    await Promise.all([load(), reloadRefs()]);
+    await Promise.all([load(), reloadRefs(), loadSnapshot()]);
   };
 
   const header = useMemo(
     () => (
       <View>
+        {!aaaDismissed && (
+          <Pressable testID="aaa-reminder-bar" onPress={() => router.push("/(app)/reminders")} style={styles.aaaBar}>
+            <Star size={16} color={colors.onBrand} />
+            <Text style={styles.aaaText}>Remind drivers about AAA surveys today — goal 90%+</Text>
+            <Pressable testID="aaa-dismiss" onPress={dismissAaa} hitSlop={10}><X size={16} color={colors.onBrand} /></Pressable>
+          </Pressable>
+        )}
+        {owner && snapshot && (
+          <View style={styles.snapshot} testID="today-snapshot">
+            <Text style={styles.snapshotTitle}>TODAY&apos;S SNAPSHOT</Text>
+            <View style={styles.snapGrid}>
+              <SnapStat label="REVENUE" value={money(snapshot.sales)} />
+              <SnapStat label="CALLS" value={String(snapshot.calls)} />
+              <SnapStat label="UNTURNED CASH" value={money(snapshot.unturned_cash)} warn={snapshot.unturned_cash > 0} />
+              <SnapStat label="ON THE CLOCK" value={String(snapshot.clocked_in)} />
+              <SnapStat label="TRUCKS NEED ATTN" value={String(snapshot.fleet_attention)} warn={snapshot.fleet_attention > 0} onPress={() => router.push("/(app)/fleet")} />
+              <SnapStat label="OPEN COMPLAINTS" value={String(snapshot.open_complaints)} warn={snapshot.open_complaints > 0} onPress={() => router.push("/(app)/complaints")} />
+            </View>
+          </View>
+        )}
         <View style={styles.actions}>
           <Pressable
             testID="start-cashcall-btn"
@@ -111,7 +157,7 @@ export default function Dashboard() {
         </View>
       </View>
     ),
-    [entries.length, shiftTitle, router]
+    [entries.length, shiftTitle, router, snapshot, aaaDismissed, owner]
   );
 
   return (
@@ -246,8 +292,26 @@ export default function Dashboard() {
   );
 }
 
+function SnapStat({ label, value, warn, onPress }: any) {
+  const Wrap: any = onPress ? Pressable : View;
+  return (
+    <Wrap style={styles.snapStat} onPress={onPress} testID={onPress ? `snap-${label}` : undefined}>
+      <Text style={styles.snapLabel}>{label}</Text>
+      <Text style={[styles.snapValue, warn && { color: colors.unmarked }]}>{value}</Text>
+    </Wrap>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surface },
+  aaaBar: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.battery, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, marginBottom: spacing.md },
+  aaaText: { flex: 1, color: colors.onBrand, fontFamily: fonts.displayBold, fontSize: 12 },
+  snapshot: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2, padding: spacing.md, marginBottom: spacing.md },
+  snapshotTitle: { color: colors.brand, fontFamily: fonts.displayBold, fontSize: 11, letterSpacing: 1, marginBottom: spacing.sm },
+  snapGrid: { flexDirection: "row", flexWrap: "wrap" },
+  snapStat: { width: "33.33%", paddingVertical: spacing.sm },
+  snapLabel: { color: colors.faint, fontFamily: fonts.displayBold, fontSize: 8, letterSpacing: 0.5 },
+  snapValue: { color: colors.onSurface, fontFamily: fonts.monoBold, fontSize: 15, marginTop: 3 },
   topbar: {
     flexDirection: "row",
     alignItems: "center",

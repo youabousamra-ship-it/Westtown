@@ -160,6 +160,61 @@ backend:
         - working: "NA"
           agent: "main"
           comment: "Extended /analytics with revenue by driver + call type, unturned cash total, fleet attention count, and P&L profit_margin. Verified via curl."
+  - task: "Custom date-range analytics (period=custom&date_from&date_to)"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Analytics accepts explicit from/to; series buckets monthly when range >92 days else per-day. Verified custom full-year returns 12 monthly bars."
+  - task: "Driver reminders (/reminders GET/POST/PATCH/DELETE, seeded 35 items)"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Seeded 35 default reminders across 17 categories. POST/PATCH/DELETE owner-only. Verified via curl."
+  - task: "Driver scorecard (/scorecard GET all, POST owner; company AAA vs goal 90)"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "GET merges auto metrics (calls/revenue/complaints/inspections per driver in range) with latest manual entry (aaa/on-time/response/damage/cleanliness). POST owner-only saves manual. company_aaa averaged, aaa_goal=90. Verified via curl."
+  - task: "Dashboard snapshot (/dashboard/snapshot)"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Returns today's sales, calls, unturned_cash, fleet_attention, open_complaints, clocked_in, vehicles_on_lot. Verified via curl."
+  - task: "Fuel management (/fuel, /fuel/sources, /fuel/summary)"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Seeded on-site 1000-gal diesel tank + 3 station accounts (Amoco N Ballenger gas, Amoco W Court diesel, Marathon N Saginaw diesel). Log deliveries (into tank) + truck fills; tank level = deliveries-pulls capped at capacity, low<25%. Per-truck MPG (odometer-based) + gallons + theft anomaly detection (fill>1.6x avg). Deliveries + station-paid fills auto-create diesel/gas expense feeding P&L (cascade-deletes). Verified tank 800/1000 via curl."
 
 frontend:
   - task: "Fleet screen: new fields, alert badges, maintenance/expenses tabs"
@@ -205,7 +260,62 @@ frontend:
     status_history:
         - working: "NA"
           agent: "main"
-          comment: "Added fleet attention banner (taps to Fleet), UNTURNED CASH stat, REVENUE BY DRIVER + REVENUE BY CALL TYPE panels, profit margin row in P&L."
+          comment: "Added fleet attention banner (taps to Fleet), UNTURNED CASH stat, REVENUE BY DRIVER + REVENUE BY CALL TYPE panels, profit margin row in P&L. Added Custom period chip with from/to date inputs + APPLY."
+  - task: "Time Clock punch-in truck-check + AAA reminder modal"
+    implemented: true
+    working: "NA"
+    file: "frontend/app/(app)/timeclock.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "After punching an employee IN, a modal reminds the dispatcher of the truck check (fluids/tires/lights/walk-around) + AAA surveys goal 90%, with GOT IT and START INSPECTION (-> safety) buttons."
+  - task: "Dashboard Today's Snapshot card + daily AAA reminder bar"
+    implemented: true
+    working: "NA"
+    file: "frontend/app/(app)/(tabs)/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Owner-only snapshot card (revenue/calls/unturned/on-clock/trucks-attn/complaints, tappable). Dismissible daily AAA reminder bar persisted per-day in storage. Verified via screenshot."
+  - task: "Driver Reminders screen (grouped, owner edit)"
+    implemented: true
+    working: "NA"
+    file: "frontend/app/(app)/reminders.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Grouped by category; owner can add/toggle/delete; read-only for dispatchers."
+  - task: "Driver Scorecard screen (weekly, AAA goal, owner edit modal)"
+    implemented: true
+    working: "NA"
+    file: "frontend/app/(app)/scorecard.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Week nav, company AAA vs 90% goal card, per-driver metric grid, owner edit modal for manual metrics."
+  - task: "Fuel Management screen (tank gauge, MPG, log fill/delivery)"
+    implemented: true
+    working: "NA"
+    file: "frontend/app/(app)/fuel.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Tank gauge (low warning), anomalies panel, MPG-by-truck, recent entries; log form toggles TRUCK FILL-UP vs TANK DELIVERY with source/truck pickers. Verified via screenshot."
 
 metadata:
   created_by: "main_agent"
@@ -214,16 +324,21 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Fleet extended fields + /fleet/alerts"
-    - "Maintenance module (/maintenance GET/POST/DELETE)"
-    - "Storage Yard (/storage GET/POST/PATCH/DELETE)"
-    - "Analytics aggregations (by_driver, by_service, unpaid_total, fleet_attention, profit_margin)"
-    - "Fleet screen: new fields, alert badges, maintenance/expenses tabs"
-    - "Storage Yard screen"
+    - "Custom date-range analytics (period=custom&date_from&date_to)"
+    - "Driver scorecard (/scorecard GET all, POST owner; company AAA vs goal 90)"
+    - "Dashboard snapshot (/dashboard/snapshot)"
+    - "Fuel management (/fuel, /fuel/sources, /fuel/summary)"
+    - "Driver reminders (/reminders GET/POST/PATCH/DELETE, seeded 35 items)"
+    - "Time Clock punch-in truck-check + AAA reminder modal"
+    - "Dashboard Today's Snapshot card + daily AAA reminder bar"
+    - "Fuel Management screen (tank gauge, MPG, log fill/delivery)"
+    - "Driver Scorecard screen (weekly, AAA goal, owner edit modal)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
 
 agent_communication:
     - agent: "main"
-      message: "Implemented Fleet expansion, Maintenance, Storage Yard, Safety inspections, and Owner Dashboard aggregations. Backend verified via curl (all endpoints 200). Please test the new backend endpoints and the new/updated frontend flows. Owner PIN 9298, dispatcher can be registered. IMPORTANT: dispatchers must NOT see maintenance costs or expenses (owner-only). Auto-created expense from maintenance should feed P&L."
+      message: "SECOND batch: added custom date-range P&L, driver reminders (seeded 35), driver scorecard (AAA goal 90%), punch-in truck-check + AAA reminder modal, Dashboard Today's Snapshot + daily AAA bar, and Fuel Management (on-site 1000-gal diesel tank + 3 station accounts, MPG, theft anomaly detection). All backend smoke-tested via curl (200s, correct computed tank level/MPG). Frontend renders (screenshots). Please test the new backend endpoints and new frontend flows. Owner PIN 9298. Role rules: reminders POST/PATCH/DELETE owner-only; scorecard POST owner-only (GET all); fuel source add/delete + fuel delete owner-only. Fuel deliveries + station-paid fills must create a matching expense (source='fuel') that cascade-deletes. Previous batch (Fleet/Maintenance/Storage/Safety) already passed iteration_4 — no need to re-test those unless touched."
+    - agent: "testing"
+      message: "(previous) Iteration 4: 31/31 backend pass; new screens verified E2E; cascade issue on maintenance-expense reported and since FIXED by main."

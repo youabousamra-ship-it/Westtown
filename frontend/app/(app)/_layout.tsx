@@ -26,6 +26,9 @@ export default function AppLayout() {
       <Stack.Screen name="fleet" options={{ presentation: "modal" }} />
       <Stack.Screen name="storage" options={{ presentation: "modal" }} />
       <Stack.Screen name="safety" options={{ presentation: "modal" }} />
+      <Stack.Screen name="reminders" options={{ presentation: "modal" }} />
+      <Stack.Screen name="scorecard" options={{ presentation: "modal" }} />
+      <Stack.Screen name="fuel" options={{ presentation: "modal" }} />
       <Stack.Screen name="complaints" options={{ presentation: "modal" }} />
       <Stack.Screen name="expenses" options={{ presentation: "modal" }} />
       <Stack.Screen name="settings" options={{ presentation: "modal" }} />

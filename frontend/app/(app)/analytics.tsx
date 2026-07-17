@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, TextInput } from "react-native";
 import { ChevronLeft, ChevronRight, TrendingUp, TrendingDown, Activity, AlertTriangle } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import ScreenHeader from "@/src/components/ScreenHeader";
@@ -15,6 +15,7 @@ const PERIODS = [
   { key: "week", label: "Week", step: 7 },
   { key: "month", label: "Month", step: 30 },
   { key: "year", label: "Year", step: 365 },
+  { key: "custom", label: "Custom", step: 0 },
 ];
 
 export default function Analytics() {
@@ -23,6 +24,8 @@ export default function Analytics() {
   const router = useRouter();
   const [period, setPeriod] = useState("week");
   const [anchor, setAnchor] = useState(todayStr());
+  const [cFrom, setCFrom] = useState(addDays(todayStr(), -30));
+  const [cTo, setCTo] = useState(todayStr());
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const owner = user?.role === "owner";
@@ -30,13 +33,16 @@ export default function Analytics() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const r = await apiGet("/analytics", { period, date: anchor });
+      const params = period === "custom"
+        ? { period, date_from: cFrom, date_to: cTo }
+        : { period, date: anchor };
+      const r = await apiGet("/analytics", params);
       setData(r.data);
     } catch (e) {
       toast.show(errorMessage(e), "error");
     }
     setLoading(false);
-  }, [period, anchor]);
+  }, [period, anchor, cFrom, cTo]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -55,11 +61,25 @@ export default function Analytics() {
           </Pressable>
         ))}
       </View>
-      <View style={styles.nav}>
-        <Pressable testID="analytics-prev" onPress={() => setAnchor(addDays(anchor, -step))} style={styles.navBtn}><ChevronLeft size={18} color={colors.onSurface} /></Pressable>
-        <Pressable testID="analytics-today" onPress={() => setAnchor(todayStr())}><Text style={styles.navToday}>TODAY</Text></Pressable>
-        <Pressable testID="analytics-next" onPress={() => setAnchor(addDays(anchor, step))} style={styles.navBtn}><ChevronRight size={18} color={colors.onSurface} /></Pressable>
-      </View>
+      {period === "custom" ? (
+        <View style={styles.customRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.customLabel}>FROM</Text>
+            <TextInput style={styles.customInput} value={cFrom} onChangeText={setCFrom} placeholder="YYYY-MM-DD" placeholderTextColor={colors.faint} testID="custom-from" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.customLabel}>TO</Text>
+            <TextInput style={styles.customInput} value={cTo} onChangeText={setCTo} placeholder="YYYY-MM-DD" placeholderTextColor={colors.faint} testID="custom-to" />
+          </View>
+          <Pressable testID="custom-apply" onPress={load} style={styles.applyBtn}><Text style={styles.applyText}>APPLY</Text></Pressable>
+        </View>
+      ) : (
+        <View style={styles.nav}>
+          <Pressable testID="analytics-prev" onPress={() => setAnchor(addDays(anchor, -step))} style={styles.navBtn}><ChevronLeft size={18} color={colors.onSurface} /></Pressable>
+          <Pressable testID="analytics-today" onPress={() => setAnchor(todayStr())}><Text style={styles.navToday}>TODAY</Text></Pressable>
+          <Pressable testID="analytics-next" onPress={() => setAnchor(addDays(anchor, step))} style={styles.navBtn}><ChevronRight size={18} color={colors.onSurface} /></Pressable>
+        </View>
+      )}
 
       <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: 60, gap: spacing.md }} testID="analytics-content">
         {loading && <ActivityIndicator color={colors.brand} />}
@@ -179,6 +199,11 @@ const styles = StyleSheet.create({
   nav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
   navBtn: { height: 40, width: 44, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
   navToday: { color: colors.brand, fontFamily: fonts.displayBold, fontSize: 12, letterSpacing: 1 },
+  customRow: { flexDirection: "row", alignItems: "flex-end", gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
+  customLabel: { color: colors.faint, fontFamily: fonts.displayBold, fontSize: 9, letterSpacing: 1, marginBottom: 4 },
+  customInput: { backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.border, color: colors.onSurface, fontFamily: fonts.mono, fontSize: 13, paddingHorizontal: spacing.sm, height: 42 },
+  applyBtn: { backgroundColor: colors.brand, height: 42, paddingHorizontal: spacing.md, alignItems: "center", justifyContent: "center" },
+  applyText: { color: colors.onBrand, fontFamily: fonts.displayBold, fontSize: 12, letterSpacing: 1 },
   banner: { flexDirection: "row", alignItems: "center", gap: spacing.sm, borderWidth: 1, backgroundColor: colors.surface2, padding: spacing.md },
   bannerText: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 13, flex: 1 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },

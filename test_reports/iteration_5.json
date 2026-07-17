@@ -1,0 +1,47 @@
+{
+  "summary": "West Town Towing — Batch-2 features (Analytics custom range, Driver Reminders, Driver Scorecard, Dashboard Snapshot, Fuel Management) fully verified end-to-end. BACKEND: 15/15 pytest tests in test_batch2_features.py PASS (100%) covering: (1) /api/analytics?period=custom — short 7-day range returns per-day series with by_driver/by_service/fleet_attention/unpaid_total; long 120-day range returns monthly buckets (4 rows); reversed date_from/date_to are swapped. (2) /api/reminders — 35 seeded rows across 17+ categories (AAA included), owner CRUD works and dispatcher gets 403 on POST/PATCH/DELETE while GET is allowed. (3) /api/scorecard — owner POST saves manual fields (aaa_survey_score/on_time_pct/response_time_min/damage_claims/cleanliness_score/notes), GET merges auto metrics (calls=1, revenue=200 from a seeded entry) with the latest manual score, aaa_goal=90, company_aaa averaged; dispatcher GET 200 / POST 403. (4) /api/dashboard/snapshot — returns date/sales/calls/unturned_cash/fleet_attention/open_complaints/clocked_in/vehicles_on_lot for owner AND dispatcher. (5) /api/fuel — seeded 4 sources (On-site Tank tank/diesel/1000gal, Amoco N Ballenger gas, Amoco W Court diesel, Marathon N Saginaw diesel). Tank delivery +200gal raised level, two tank fills (40gal @ odo 100 → 40gal @ odo 700) lowered it and produced MPG=15.0 (600mi/40gal on 2nd fill) & gallons=80. Delivery (cost>0, into tank) auto-created a diesel expense with source='fuel'+fuel_id, matched amount 700; tank fills at $0 correctly did NOT create expenses. DELETE /fuel cascade-deleted the paired expense. Station-paid fill (Amoco W Court, cost 120) created a source='fuel' diesel expense visible in owner GET /expenses. Theft anomaly: 3×30gal + 1×80gal fills flagged the 80gal fill in /fuel/summary.anomalies. Owner-only checks: dispatcher POST/DELETE /fuel/sources → 403; dispatcher DELETE /fuel → 403; dispatcher POST /fuel → 200 (dispatchers can log fills but not delete). FRONTEND (mobile 390x844): logged in as owner (PIN 9298); Dashboard shows Today's Snapshot card + dismissible AAA reminder bar (dismiss verified); Analytics 'Custom' chip → filled 2026-01-01/2026-01-15 → APPLY renders per-day series (1/1…1/15) with P&L panel; Reminders screen loads with seeded rows, add-form successfully created a new UITEST reminder; Scorecard renders 'THIS WEEK' with aaa-goal-card '0% / 90% goal' (no data because fresh DB); Fuel screen shows tank gauge and 'LOG FUEL' form — tank-delivery of 50gal @ $175 saved and immediately updated tank card to 50/1000 (5%) with 'Fuel logged' toast; Time Clock: created a test employee, punched in → punch-reminder modal renders with TRUCK CHECK bullets, AAA SURVEYS block, and both GOT IT (dismiss) + START INSPECTION (routes to /safety) buttons work. All UITEST/TEST_ data cleaned up (reminders back to 35, tank back to 0/1000, fuel_logs empty, test employee deleted).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "react-native-web pointerEvents", "issue": "Deprecation warning 'props.pointerEvents is deprecated. Use style.pointerEvents' still prints on every screen load (carried over from prior iterations). Non-blocking web-only warning."},
+      {"component": "Animated useNativeDriver", "issue": "'Animated: `useNativeDriver` is not supported because the native animated module is missing. Falling back to JS-based animation.' printed on Reminders and Fuel screens (likely a toast/pill animation). Non-blocking on web preview; will resolve on native builds."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_batch2_features.py",
+    "/app/test_reports/pytest/pytest_batch2.xml"
+  ],
+  "action_items": [
+    "Optional: migrate remaining pointerEvents prop usages to style.pointerEvents on web to silence the deprecation warning.",
+    "Optional: audit any Animated.timing calls used on web (Fuel 'Fuel logged' toast, Reminders animation) — pass useNativeDriver: false on web, or gate on Platform.OS to silence the warning.",
+    "Consider validating fuel POST inputs (gallons > 0, cost >= 0, valid source name) — currently a fill with gallons=0/negative or an unknown source is accepted without error and would produce misleading tank math."
+  ],
+  "critical_code_review_comments": [
+    "server.py is now 1651 lines (was ~1320 last iteration) — well past the 700-line guideline. Consider splitting routers (auth/entries/analytics/fleet/maintenance/storage/inspections/employees/expenses/fuel/reminders/scorecard/snapshot).",
+    "GET /api/reminders uses `sort('order', 1)` but the seed inserts docs without an explicit `order` field on every row — POSTed reminders correctly compute a monotonically increasing `order` but any legacy/manually-inserted row without `order` may sort ahead unpredictably. Consider defaulting order to len(existing) on insert_many or storing seed indexes.",
+    "POST /api/fuel does not validate that `source` exists in db.fuel_sources or that fuel_type matches the source. A typo in the client (e.g., 'On-Site Tank') would silently miss the tank math (delivery ignored because it does not match tank_name).",
+    "GET /api/fuel/summary reads ALL fuel_logs (limit 50000) and recomputes tank math on every call. Fine at current scale but consider a stored tank_balance cached on the fuel_source document if daily fill volume grows.",
+    "DELETE /api/fuel/{id} cascade-deletes at most one expense (`delete_one`) — safe because add_fuel writes at most one expense per log, but consider making that a compound unique index (company_id, source='fuel', fuel_id) to enforce the 1:1 invariant.",
+    "Scorecard GET assumes 'employees' rows are the source of driver names AND merges names from entries.driver_name — a driver who churns off the employees table but still has entries in the range will appear in `rows` without any employee-side context. Consider joining/filtering on employees.active if the goal is 'active roster'.",
+    "Dashboard snapshot uses UTC today (`datetime.now(timezone.utc).strftime('%Y-%m-%d')`) — since dispatch entries are stamped with the same UTC date on the server, this is internally consistent, but a US-Eastern user reviewing the dashboard just after midnight local (still previous UTC day) may see 'yesterday's' snapshot until UTC rolls. Acceptable given the shift-based date field, but worth documenting."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_batch2_features.py (NEW — 15 tests, all pass)",
+    "/app/test_reports/pytest/pytest_batch2.xml (NEW)"
+  ],
+  "success_rate": {
+    "backend": "100% (15/15 pytest passed)",
+    "frontend": "100% of new flows exercised — Dashboard snapshot + AAA bar dismiss, Analytics Custom apply, Reminders add, Scorecard load, Fuel log delivery (tank level updated), Time Clock punch-in reminder modal (GOT IT + START INSPECTION visible)"
+  },
+  "seed_data_creation": "All test data cleaned up: 1 UITEST reminder deleted, 1 test fuel delivery + its cascaded expense deleted, 1 test employee + punch deleted. Verified post-test: reminders count back to 35, tank level back to 0/1000, fuel_logs empty.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Batch-2 testIDs verified live: dashboard — today-snapshot, aaa-reminder-bar, aaa-dismiss, snap-{Revenue,Calls,Unturned Cash,On the clock,Trucks need attn,Open complaints}. Analytics — period-{day,week,month,year,custom}, custom-from, custom-to, custom-apply, pnl-panel, by-driver-panel, by-service-panel. Reminders — reminder-add-btn, reminder-{category,text,cancel,save}, reminder-toggle-{id}, reminder-del-{id}. Scorecard — sc-{prev,today,next}, aaa-goal-card, sc-row-{driver}, sc-edit-{driver}, sc-edit-modal, sc-edit-{close,save}, f-notes. Fuel — fuel-add-btn, fuel-kind-{fill,delivery}, fuel-source-{name}, fuel-truck-{name}, fuel-{gallons,odometer,cost,driver,cancel,save-btn}, tank-card, fuel-mpg-panel, fuel-anomalies, fuel-log-{id}, fuel-del-{id}. Time Clock — punch-in-{name}, punch-out-{name}, punch-reminder, prompt-{close,dismiss,inspection}. Backend endpoints ready for retest: /api/analytics (custom+existing), /api/reminders, /api/scorecard, /api/dashboard/snapshot, /api/fuel[/{id}], /api/fuel/sources[/{id}], /api/fuel/summary. Fresh DB — creating test data is safe; use TEST_ / UITEST_ prefix and clean up.",
+  "rca_of_issue": "N/A — no functional bugs found."
+}

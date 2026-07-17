@@ -47,3 +47,27 @@ targets. Payment colors: cash=green, card=blue, check=purple, unmarked=red, batt
 
 ## Test Credentials
 See /app/memory/test_credentials.md (Owner PINs 9298 / 2626). Use "ZZTEST" marker + cleanup.
+
+## Expansion — Fleet/Ops modules (2026-07-17)
+Backend is now the LOCAL FastAPI/Mongo (`/app/backend/server.py`), single-company (westtown).
+Added and tested (31/31 backend + full frontend E2E, iteration_4):
+- **Fleet extended**: engine_hours, assigned_driver, insurance/registration/DOT/next-service expiry
+  dates. `GET /fleet/alerts` flags oil-due-by-mileage + docs expired/expiring ≤30d. Fleet screen
+  shows alert badges; add/edit form has all new fields.
+- **Maintenance** (`/maintenance` GET/POST/DELETE): oil/tires/repair/parts w/ parts+labor cost,
+  mechanic, notes, receipt photo. Auto-creates a linked expense (source="maintenance",
+  maintenance_id) that feeds P&L and is cascade-deleted with the record. Costs hidden from
+  dispatchers. In Fleet screen SERVICE panel (Maintenance tab = all users, Expenses tab = owner).
+- **Owner Dashboard aggregations** (`/analytics`): revenue by driver, revenue by call type,
+  unturned-cash total, trucks-needing-attention count, P&L profit margin. Shown in Analytics screen
+  (attention banner taps through to Fleet).
+- **Storage Yard** (`/storage`): intake (location/row-space, daily_rate, reason, entry photo),
+  auto days_stored + accrued_fee, lien status workflow, release. Screen: ON LOT/ALL filter,
+  accruing total, lien pills, release/delete.
+- **Safety & Compliance** (`/inspections`): 10-item daily truck checklist, pass/fail + failed_items.
+  Screen: truck picker, tap-to-fail checklist, history.
+
+### Backlog / Next
+- Fuel management (fuel card, MPG, theft alerts); CRM (repeat customers, dealers, agencies).
+- AI queries ("How profitable was Truck 12?") — needs integration_expert + LLM (model TBD by user).
+- Refactor: split server.py (~1320 lines) into per-domain routers.

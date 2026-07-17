@@ -870,7 +870,7 @@ async def add_maintenance(body: MaintenanceIn, u: dict = Depends(get_current_use
             "category": MAINT_TO_EXPENSE.get(body.service_type, "repair"),
             "description": f"{body.service_type.title()} — {body.truck_name}" + (f" ({body.notes})" if body.notes else ""),
             "amount": total, "date": body.date, "truck_id": body.truck_id,
-            "invoice_base64": body.photo_base64, "source": "maintenance",
+            "invoice_base64": body.photo_base64, "source": "maintenance", "maintenance_id": doc["id"],
             "created_by": u["name"], "created_at": now_iso()})
     # update truck service dates / mileage
     upd: Dict[str, Any] = {"last_service_date": body.date}
@@ -885,6 +885,8 @@ async def add_maintenance(body: MaintenanceIn, u: dict = Depends(get_current_use
 @api.delete("/maintenance/{mid}")
 async def del_maintenance(mid: str, u: dict = Depends(require_owner)):
     await db.maintenance.delete_one({"id": mid, "company_id": COMPANY})
+    # remove the paired auto-created expense so P&L isn't double-counted
+    await db.expenses.delete_one({"company_id": COMPANY, "source": "maintenance", "maintenance_id": mid})
     return {"ok": True}
 
 

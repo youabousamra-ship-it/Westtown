@@ -102,6 +102,9 @@ export default function Analytics() {
                 <View style={styles.divider} />
                 <Row label="Total expenses" value={`− ${money(data.pnl.expenses_total)}`} bold />
                 <Row label="NET PROFIT" value={money(data.pnl.net_profit)} bold color={data.pnl.net_profit >= 0 ? colors.cash : colors.unmarked} />
+                <View style={styles.divider} />
+                <Row label="Cost / call" value={money(data.pnl.cost_per_call)} />
+                <Row label="Profit / call" value={money(data.pnl.profit_per_call)} color={data.pnl.profit_per_call >= 0 ? colors.cash : colors.unmarked} />
               </View>
             )}
 

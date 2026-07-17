@@ -25,6 +25,7 @@ export default function AppLayout() {
       <Stack.Screen name="employees" options={{ presentation: "modal" }} />
       <Stack.Screen name="fleet" options={{ presentation: "modal" }} />
       <Stack.Screen name="complaints" options={{ presentation: "modal" }} />
+      <Stack.Screen name="expenses" options={{ presentation: "modal" }} />
       <Stack.Screen name="settings" options={{ presentation: "modal" }} />
       <Stack.Screen name="employee/[name]" options={{ presentation: "modal" }} />
     </Stack>

@@ -584,7 +584,11 @@ async def add_employee(body: EmployeeIn, u: dict = Depends(get_current_user)):
 
 @api.patch("/employees/{eid}")
 async def patch_employee(eid: str, body: EmployeeIn, u: dict = Depends(get_current_user)):
-    await db.employees.update_one({"id": eid, "company_id": COMPANY}, {"$set": body.dict()})
+    data = body.dict()
+    if u["role"] != "owner":
+        existing = await db.employees.find_one({"id": eid}, {"_id": 0}) or {}
+        data["wage_per_hour"] = existing.get("wage_per_hour", 0)  # only owners change wages
+    await db.employees.update_one({"id": eid, "company_id": COMPANY}, {"$set": data})
     e = await db.employees.find_one({"id": eid}, {"_id": 0})
     return e
 
@@ -846,6 +850,7 @@ async def analytics(period: str = "week", date: Optional[str] = None, u: dict = 
         payroll_rows = await _payroll(sf, ef)
         payroll_total = round(sum(r["gross_pay"] for r in payroll_rows), 2)
         expenses_total = round(sum(exp_by_cat.values()) + payouts_total + payroll_total, 2)
+        calls = totals["calls"] or 0
         pnl = {
             "sales": total,
             "expenses_total": expenses_total,
@@ -854,6 +859,8 @@ async def analytics(period: str = "week", date: Optional[str] = None, u: dict = 
             "payroll_total": payroll_total,
             "payouts_total": payouts_total,
             "net_profit": round(total - expenses_total, 2),
+            "cost_per_call": round(expenses_total / calls, 2) if calls else 0,
+            "profit_per_call": round((total - expenses_total) / calls, 2) if calls else 0,
         }
 
     # busy/slow insight for the anchor day vs same weekday over prior 8 weeks

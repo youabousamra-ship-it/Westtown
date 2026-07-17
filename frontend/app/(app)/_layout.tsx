@@ -30,6 +30,8 @@ export default function AppLayout() {
       <Stack.Screen name="scorecard" options={{ presentation: "modal" }} />
       <Stack.Screen name="fuel" options={{ presentation: "modal" }} />
       <Stack.Screen name="training" options={{ presentation: "modal" }} />
+      <Stack.Screen name="crm" options={{ presentation: "modal" }} />
+      <Stack.Screen name="assistant" options={{ presentation: "modal" }} />
       <Stack.Screen name="complaints" options={{ presentation: "modal" }} />
       <Stack.Screen name="expenses" options={{ presentation: "modal" }} />
       <Stack.Screen name="settings" options={{ presentation: "modal" }} />

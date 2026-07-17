@@ -1,6 +1,6 @@
 import { View, Text, StyleSheet, Pressable, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
-import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning, Receipt, Warehouse, ShieldCheck, ListChecks, Trophy, Fuel, GraduationCap } from "lucide-react-native";
+import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning, Receipt, Warehouse, ShieldCheck, ListChecks, Trophy, Fuel, GraduationCap, Contact, Sparkles } from "lucide-react-native";
 import ScreenHeader from "@/src/components/ScreenHeader";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, fonts, spacing } from "@/src/theme";
@@ -11,7 +11,9 @@ export default function More() {
   const owner = user?.role === "owner";
 
   const items = [
+    { key: "assistant", label: "AI Assistant", desc: "Ask about sales, drivers, profit", Icon: Sparkles, to: "/(app)/assistant", show: owner },
     { key: "analytics", label: "Analytics & P&L", desc: "Sales by day, week, month, year", Icon: LineChart, to: "/(app)/analytics", show: true },
+    { key: "crm", label: "Customers & Accounts", desc: "Repeat customers, dealers, agencies", Icon: Contact, to: "/(app)/crm", show: true },
     { key: "timeclock", label: "Time Clock", desc: "Punch employees in / out, hours", Icon: Clock, to: "/(app)/timeclock", show: true },
     { key: "employees", label: "Employees & Drivers", desc: "Info, wages, weekly schedule", Icon: Users, to: "/(app)/employees", show: true },
     { key: "training", label: "Driver Training", desc: "New driver one-on-one checklist", Icon: GraduationCap, to: "/(app)/training", show: true },

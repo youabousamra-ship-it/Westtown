@@ -1667,6 +1667,187 @@ async def snapshot(u: dict = Depends(get_current_user)):
             "clocked_in": clocked_in, "vehicles_on_lot": on_lot}
 
 
+# ----------------------------- CRM (customers & accounts) -----------------------------
+CUSTOMER_TYPES = ("retail", "dealer", "body_shop", "police", "aaa")
+
+
+def _digits(s: str) -> str:
+    return "".join(ch for ch in (s or "") if ch.isdigit())
+
+
+class CustomerIn(BaseModel):
+    name: str
+    ctype: str = "retail"          # retail, dealer, body_shop, police, aaa
+    phone: str = ""
+    email: str = ""
+    address: str = ""
+    contact_person: str = ""
+    notes: str = ""
+    vehicles: List[str] = []
+
+
+async def _customer_history(phone: str):
+    d = _digits(phone)
+    if not d:
+        return [], {"calls": 0, "total_spent": 0.0, "last_call": ""}
+    ents = await db.entries.find({"company_id": COMPANY, "status": {"$ne": "canceled"}}, {"_id": 0}).to_list(50000)
+    matched = [e for e in ents if _digits(e.get("customer_phone", "")) and _digits(e.get("customer_phone", "")) == d]
+    matched.sort(key=lambda x: x.get("date") or "", reverse=True)
+    total = round(sum(float(e.get("amount") or 0) for e in matched), 2)
+    last = matched[0]["date"] if matched else ""
+    return [entry_public(e) for e in matched], {"calls": len(matched), "total_spent": total, "last_call": last}
+
+
+@api.get("/customers")
+async def get_customers(ctype: Optional[str] = None, q: Optional[str] = None, u: dict = Depends(get_current_user)):
+    query: Dict[str, Any] = {"company_id": COMPANY}
+    if ctype and ctype != "all":
+        query["ctype"] = ctype
+    rows = await db.customers.find(query, {"_id": 0}).sort("name", 1).to_list(5000)
+    if q:
+        ql = q.lower()
+        qd = _digits(q)
+        rows = [r for r in rows if ql in (r.get("name", "").lower())
+                or (qd and qd in _digits(r.get("phone", "")))]
+    # attach lightweight stats
+    for r in rows:
+        _, stats = await _customer_history(r.get("phone", ""))
+        r["calls"] = stats["calls"]
+        r["total_spent"] = stats["total_spent"]
+        r["last_call"] = stats["last_call"]
+    return rows
+
+
+@api.post("/customers")
+async def add_customer(body: CustomerIn, u: dict = Depends(get_current_user)):
+    doc = body.dict()
+    doc.update({"id": new_id(), "company_id": COMPANY, "created_by": u["name"], "created_at": now_iso()})
+    await db.customers.insert_one(doc)
+    return clean(doc)
+
+
+@api.patch("/customers/{cid}")
+async def patch_customer(cid: str, body: CustomerIn, u: dict = Depends(get_current_user)):
+    await db.customers.update_one({"id": cid, "company_id": COMPANY}, {"$set": body.dict()})
+    return await db.customers.find_one({"id": cid}, {"_id": 0})
+
+
+@api.delete("/customers/{cid}")
+async def del_customer(cid: str, u: dict = Depends(require_owner)):
+    await db.customers.delete_one({"id": cid, "company_id": COMPANY})
+    return {"ok": True}
+
+
+@api.get("/customers/{cid}")
+async def customer_detail(cid: str, u: dict = Depends(get_current_user)):
+    c = await db.customers.find_one({"id": cid, "company_id": COMPANY}, {"_id": 0})
+    if not c:
+        raise HTTPException(404, "Customer not found")
+    history, stats = await _customer_history(c.get("phone", ""))
+    return {"customer": c, "history": history, "stats": stats}
+
+
+# ----------------------------- AI assistant -----------------------------
+class AiAskIn(BaseModel):
+    question: str
+    session_id: Optional[str] = None
+
+
+async def _ai_context() -> dict:
+    today = datetime.now(timezone.utc).date()
+    m_start = today.replace(day=1).isoformat()
+    m_end = today.isoformat()
+    ents = await db.entries.find({"company_id": COMPANY, "date": {"$gte": m_start, "$lte": m_end},
+                                  "status": {"$ne": "canceled"}}, {"_id": 0}).to_list(50000)
+    amt = lambda a: round(sum(float(e.get("amount") or 0) for e in a), 2)
+    sales = amt(ents)
+    # by driver
+    drv: Dict[str, dict] = {}
+    for e in ents:
+        d = drv.setdefault(e.get("driver_name") or "—", {"driver": e.get("driver_name") or "—", "revenue": 0.0, "calls": 0, "unturned_cash": 0.0})
+        d["revenue"] += float(e.get("amount") or 0); d["calls"] += 1
+        if e.get("payment_method") == "cash" and not e.get("turned_in"):
+            d["unturned_cash"] += float(e.get("amount") or 0)
+    for d in drv.values():
+        d["revenue"] = round(d["revenue"], 2); d["unturned_cash"] = round(d["unturned_cash"], 2)
+    # unpaid = unturned cash entries
+    unpaid = [{"driver": e.get("driver_name"), "amount": float(e.get("amount") or 0), "date": e.get("date"),
+               "ticket": e.get("ticket"), "phone": e.get("customer_phone")}
+              for e in ents if e.get("payment_method") == "cash" and not e.get("turned_in")]
+    # expenses this month by category
+    exps = await db.expenses.find({"company_id": COMPANY, "date": {"$gte": m_start, "$lte": m_end}}, {"_id": 0}).to_list(20000)
+    exp_by_cat: Dict[str, float] = {}
+    exp_by_truck: Dict[str, float] = {}
+    for x in exps:
+        exp_by_cat[x.get("category", "other")] = round(exp_by_cat.get(x.get("category", "other"), 0) + float(x.get("amount") or 0), 2)
+        if x.get("truck_id"):
+            exp_by_truck[x["truck_id"]] = round(exp_by_truck.get(x["truck_id"], 0) + float(x.get("amount") or 0), 2)
+    expenses_total = round(sum(exp_by_cat.values()), 2)
+    # trucks with alerts + month costs
+    trucks = await db.trucks.find({"company_id": COMPANY}, {"_id": 0}).to_list(1000)
+    truck_ctx = []
+    for t in trucks:
+        truck_ctx.append({"name": t.get("name"), "mileage": t.get("mileage"), "assigned_driver": t.get("assigned_driver", ""),
+                          "paid_off": t.get("paid_off", True), "monthly_payment": t.get("monthly_payment", 0),
+                          "month_costs": exp_by_truck.get(t["id"], 0),
+                          "alerts": [a["message"] for a in _truck_alerts(t)]})
+    # driver balances (all-time outstanding)
+    bal = await _balances()
+    balances = [{"driver": b["driver_name"], "balance": b["balance"]} for b in bal if b["balance"] > 0]
+    # storage
+    storage = await db.storage.find({"company_id": COMPANY, "status": "stored"}, {"_id": 0}).to_list(2000)
+    storage = [_storage_enrich(s) for s in storage]
+    # fuel tank
+    logs = await db.fuel_logs.find({"company_id": COMPANY}, {"_id": 0}).to_list(50000)
+    src = await db.fuel_sources.find_one({"company_id": COMPANY, "kind": "tank"}, {"_id": 0})
+    tank_level = 0.0
+    if src:
+        deliv = sum(float(l.get("gallons") or 0) for l in logs if l.get("kind") == "delivery" and l.get("source") == src["name"])
+        pull = sum(float(l.get("gallons") or 0) for l in logs if l.get("kind") == "fill" and l.get("source") == src["name"])
+        tank_level = max(0.0, round(deliv - pull, 1))
+    return {
+        "company": "West Town Towing", "today": today.isoformat(), "period": f"{m_start} to {m_end} (this month)",
+        "month_sales": sales, "month_calls": len(ents), "month_expenses_total": expenses_total,
+        "month_net_profit": round(sales - expenses_total, 2),
+        "expenses_by_category": exp_by_cat,
+        "revenue_by_driver": sorted(drv.values(), key=lambda x: -x["revenue"]),
+        "unpaid_invoices_unturned_cash": unpaid,
+        "driver_outstanding_balances": balances,
+        "trucks": truck_ctx,
+        "vehicles_in_storage": [{"vehicle": s.get("vehicle"), "days": s.get("days_stored"), "fee": s.get("accrued_fee"), "lien": s.get("lien_status")} for s in storage],
+        "diesel_tank_gallons": tank_level,
+        "note": "Revenue is tracked per driver (not directly per truck). To estimate a truck's profit, use its assigned_driver revenue minus its month_costs (fuel/maintenance/expenses).",
+    }
+
+
+@api.post("/ai/ask")
+async def ai_ask(body: AiAskIn, u: dict = Depends(require_owner)):
+    import json as _json
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    key = os.environ.get("EMERGENT_LLM_KEY", "")
+    if not key:
+        raise HTTPException(500, "AI key not configured")
+    ctx = await _ai_context()
+    system = (
+        "You are the operations assistant for West Town Towing, a towing company. "
+        "Answer the owner's question using ONLY the JSON business data provided. "
+        "Be concise and practical. Use dollar amounts and driver/truck names. "
+        "If the data can't answer the question, say so briefly and suggest what to track. "
+        "Do not invent numbers.\n\nBUSINESS DATA (JSON):\n" + _json.dumps(ctx, default=str)
+    )
+    sid = body.session_id or new_id()
+    chat = LlmChat(api_key=key, session_id=sid, system_message=system).with_model("anthropic", "claude-sonnet-4-6")
+    try:
+        answer = await chat.send_message(UserMessage(text=body.question.strip()))
+    except Exception as e:
+        logger.exception("AI ask failed")
+        raise HTTPException(502, f"AI request failed: {e}")
+    await db.ai_chats.insert_one({"id": new_id(), "company_id": COMPANY, "session_id": sid,
+                                  "question": body.question, "answer": str(answer),
+                                  "by": u["name"], "created_at": now_iso()})
+    return {"answer": str(answer), "session_id": sid}
+
+
 # ----------------------------- settings -----------------------------
 DEFAULT_SETTINGS = {
     "id": "settings", "company_id": COMPANY, "company_name": "West Town Towing",

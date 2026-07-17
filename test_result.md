@@ -220,6 +220,17 @@ backend:
           comment: "Iteration 5: fuel fully passed incl. cascade expense + owner-only + anomaly."
   - task: "New driver training (/training checklist/CRUD/mark)"
     implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "Iteration 6: training fully passed (28 items now after W-4 removal)."
+  - task: "CRM customers & accounts (/customers CRUD + history)"
+    implemented: true
     working: "NA"
     file: "backend/server.py"
     stuck_count: 0
@@ -228,7 +239,18 @@ backend:
     status_history:
         - working: "NA"
           agent: "main"
-          comment: "29-item seeded checklist across 7 categories. GET /training/checklist, GET /training (trainees w/ progress %), POST add trainee, PATCH status/trainer/notes, DELETE owner-only (cascades progress), GET /training/{id} detail, POST /training/{id}/mark upserts item completion w/ trainer+date. Verified via curl (2/29 -> 7%)."
+          comment: "Customer types retail/dealer/body_shop/police/aaa. GET filter by ctype + search by name/phone-digits; per-customer stats (calls/total_spent/last_call) computed from entries matching customer_phone digits. POST/PATCH all roles, DELETE owner-only. GET /customers/{id} returns detail + linked tow history. Verified via curl."
+  - task: "AI assistant (/ai/ask, Claude Sonnet 4.6)"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Owner-only POST /ai/ask via emergentintegrations LlmChat (anthropic/claude-sonnet-4-6, EMERGENT_LLM_KEY). Builds live business context (this-month sales/calls/expenses, revenue by driver, unpaid/unturned cash, driver balances, trucks+alerts+month costs, storage, diesel tank) and answers. Stores Q&A in ai_chats. Verified with a real LLM call returning a coherent data-grounded answer."
 
 frontend:
   - task: "Fleet screen: new fields, alert badges, maintenance/expenses tabs"
@@ -341,6 +363,28 @@ frontend:
         - working: "NA"
           agent: "main"
           comment: "List of trainees w/ progress bars + add; detail view groups checklist by category, tap toggles item (records trainer+date), progress bar updates, MARK GRADUATED sets status. Verified via screenshot E2E (added trainee, marked item -> 1/29 3%)."
+  - task: "CRM screen (list/filter/search, add, detail w/ history)"
+    implemented: true
+    working: "NA"
+    file: "frontend/app/(app)/crm.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Type filter chips (All/Retail/Dealers/Body Shops/Police/AAA), search, add/edit form w/ vehicles list, detail w/ stats + tow history. Renders (screenshot). Owner-only delete."
+  - task: "AI Assistant chat screen (owner-only)"
+    implemented: true
+    working: "NA"
+    file: "frontend/app/(app)/assistant.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Chat UI with suggested prompts, sends to /ai/ask, renders user/AI bubbles + loading. Renders (screenshot). In More menu only for owners."
 
 metadata:
   created_by: "main_agent"
@@ -349,12 +393,14 @@ metadata:
 
 test_plan:
   current_focus:
-    - "New driver training (/training checklist/CRUD/mark)"
-    - "Driver Training screen (trainees list, checklist detail, graduate)"
+    - "CRM customers & accounts (/customers CRUD + history)"
+    - "AI assistant (/ai/ask, Claude Sonnet 4.6)"
+    - "CRM screen (list/filter/search, add, detail w/ history)"
+    - "AI Assistant chat screen (owner-only)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
 
 agent_communication:
     - agent: "main"
-      message: "THIRD batch: New Driver Training module. Backend: 29-item seeded checklist (7 categories), trainees CRUD, per-item mark w/ trainer+date, progress %; DELETE owner-only cascades progress. Frontend: training.tsx list+detail, tap-to-toggle checklist, graduate. Smoke-tested via curl + screenshot E2E. Please test the /training endpoints (owner vs dispatcher: DELETE owner-only, everything else all roles) and the Training screen flow. Owner PIN 9298. Prior batches (iteration_4, iteration_5) passed — don't re-test those."
+      message: "FOURTH batch: CRM + AI Assistant. CRM /customers (types retail/dealer/body_shop/police/aaa), search by name/phone, per-customer tow history+spend matched on customer_phone digits; DELETE owner-only. AI /ai/ask owner-only, Claude Sonnet 4.6 via EMERGENT_LLM_KEY, grounded on live business-data JSON context; verified a real LLM answer. Please test: CRM CRUD + type filter + search + detail history + owner-only delete (dispatcher 403); AI ask returns an answer for owner and 403 for dispatcher (do ONE ai/ask call max to limit cost, then confirm dispatcher 403 without calling the model). Frontend: CRM add/detail flow, Assistant suggested-prompt send. Owner PIN 9298. Prior batches (iter 4/5/6) passed — don't re-test."

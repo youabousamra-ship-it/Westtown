@@ -19,6 +19,13 @@ export default function AppLayout() {
       <Stack.Screen name="charge" options={{ presentation: "modal" }} />
       <Stack.Screen name="payout" options={{ presentation: "modal" }} />
       <Stack.Screen name="manage" options={{ presentation: "modal" }} />
+      <Stack.Screen name="more" options={{ presentation: "modal" }} />
+      <Stack.Screen name="analytics" options={{ presentation: "modal" }} />
+      <Stack.Screen name="timeclock" options={{ presentation: "modal" }} />
+      <Stack.Screen name="employees" options={{ presentation: "modal" }} />
+      <Stack.Screen name="fleet" options={{ presentation: "modal" }} />
+      <Stack.Screen name="complaints" options={{ presentation: "modal" }} />
+      <Stack.Screen name="settings" options={{ presentation: "modal" }} />
       <Stack.Screen name="employee/[name]" options={{ presentation: "modal" }} />
     </Stack>
   );

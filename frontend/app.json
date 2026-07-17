@@ -10,7 +10,10 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.emergent.amberdispatchapp.ma8ebh"
+      "bundleIdentifier": "com.emergent.amberdispatchapp.ma8ebh",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Attach a logo and truck repair invoices."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -18,7 +21,8 @@
         "backgroundColor": "#000000"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.emergent.amberdispatchapp.ma8ebh"
+      "package": "com.emergent.amberdispatchapp.ma8ebh",
+      "permissions": ["READ_MEDIA_IMAGES"]
     },
     "web": {
       "bundler": "metro",

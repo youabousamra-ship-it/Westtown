@@ -1,0 +1,49 @@
+import { View, Text, StyleSheet, Pressable, ScrollView } from "react-native";
+import { useRouter } from "expo-router";
+import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning } from "lucide-react-native";
+import ScreenHeader from "@/src/components/ScreenHeader";
+import { useAuth } from "@/src/context/AuthContext";
+import { colors, fonts, spacing } from "@/src/theme";
+
+export default function More() {
+  const router = useRouter();
+  const { user } = useAuth();
+  const owner = user?.role === "owner";
+
+  const items = [
+    { key: "analytics", label: "Analytics & P&L", desc: "Sales by day, week, month, year", Icon: LineChart, to: "/(app)/analytics", show: true },
+    { key: "timeclock", label: "Time Clock", desc: "Punch employees in / out, hours", Icon: Clock, to: "/(app)/timeclock", show: true },
+    { key: "employees", label: "Employees & Drivers", desc: "Info, wages, weekly schedule", Icon: Users, to: "/(app)/employees", show: true },
+    { key: "fleet", label: "Fleet & Trucks", desc: "VIN, maintenance, expenses", Icon: Truck, to: "/(app)/fleet", show: true },
+    { key: "complaints", label: "Complaints & Notes", desc: "Damage, customer & driver notes", Icon: MessageSquareWarning, to: "/(app)/complaints", show: true },
+    { key: "settings", label: "Company Settings", desc: "Name, logo, contact info", Icon: Cog, to: "/(app)/settings", show: owner },
+  ].filter((i) => i.show);
+
+  return (
+    <View style={styles.root}>
+      <ScreenHeader title="More" subtitle="Tools & management" />
+      <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm }}>
+        {items.map((i) => (
+          <Pressable key={i.key} testID={`more-${i.key}`} onPress={() => router.push(i.to as any)} style={styles.card}>
+            <View style={styles.iconBox}>
+              <i.Icon size={22} color={colors.brand} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.label}>{i.label}</Text>
+              <Text style={styles.desc}>{i.desc}</Text>
+            </View>
+            <ChevronRight size={20} color={colors.faint} />
+          </Pressable>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.surface },
+  card: { flexDirection: "row", alignItems: "center", gap: spacing.md, backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.border, padding: spacing.md },
+  iconBox: { height: 44, width: 44, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
+  label: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 16 },
+  desc: { color: colors.faint, fontSize: 12, marginTop: 2 },
+});

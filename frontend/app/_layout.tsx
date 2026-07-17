@@ -12,6 +12,7 @@ import { useIconFonts } from "@/src/hooks/use-icon-fonts";
 import { AuthProvider } from "@/src/context/AuthContext";
 import { NetProvider } from "@/src/context/NetContext";
 import { LedgerProvider } from "@/src/context/LedgerContext";
+import { SettingsProvider } from "@/src/context/SettingsContext";
 import { ToastProvider } from "@/src/context/ToastContext";
 import { colors } from "@/src/theme";
 
@@ -45,17 +46,19 @@ export default function RootLayout() {
         <KeyboardProvider>
           <AuthProvider>
             <NetProvider>
-              <LedgerProvider>
-                <ToastProvider>
-                  <StatusBar style="light" />
-                  <Stack
-                    screenOptions={{
-                      headerShown: false,
-                      contentStyle: { backgroundColor: colors.surface },
-                    }}
-                  />
-                </ToastProvider>
-              </LedgerProvider>
+              <SettingsProvider>
+                <LedgerProvider>
+                  <ToastProvider>
+                    <StatusBar style="light" />
+                    <Stack
+                      screenOptions={{
+                        headerShown: false,
+                        contentStyle: { backgroundColor: colors.surface },
+                      }}
+                    />
+                  </ToastProvider>
+                </LedgerProvider>
+              </SettingsProvider>
             </NetProvider>
           </AuthProvider>
         </KeyboardProvider>

@@ -22,11 +22,13 @@ import {
   HandCoins,
   CloudOff,
   SlidersHorizontal,
+  LayoutGrid,
 } from "lucide-react-native";
 
 import { useAuth } from "@/src/context/AuthContext";
 import { useLedger, trySync } from "@/src/context/LedgerContext";
 import { useNet } from "@/src/context/NetContext";
+import { useSettings } from "@/src/context/SettingsContext";
 import { SHIFTS, prettyDate, addDays, todayStr } from "@/src/lib/shifts";
 import { colors, fonts, spacing } from "@/src/theme";
 import CallRow from "@/src/components/CallRow";
@@ -42,6 +44,7 @@ export default function Dashboard() {
   const router = useRouter();
   const { user, logout } = useAuth();
   const { online, pending } = useNet();
+  const { settings } = useSettings();
   const {
     date,
     setDate,
@@ -117,7 +120,7 @@ export default function Dashboard() {
       <View style={styles.topbar}>
         <View style={styles.brandRow}>
           <Image
-            source={require("../../../assets/images/logo-mark.png")}
+            source={settings.logo_base64 ? { uri: settings.logo_base64 } : require("../../../assets/images/logo-mark.png")}
             style={styles.headerLogo}
             contentFit="contain"
           />
@@ -126,6 +129,9 @@ export default function Dashboard() {
           </Text>
         </View>
         <View style={styles.topActions}>
+          <Pressable testID="open-more-btn" onPress={() => router.push("/(app)/more")} style={styles.iconGhost}>
+            <LayoutGrid size={18} color={colors.onSurface} />
+          </Pressable>
           <Pressable testID="open-manage-btn" onPress={() => router.push("/(app)/manage")} style={styles.iconGhost}>
             <SlidersHorizontal size={18} color={colors.onSurface} />
           </Pressable>

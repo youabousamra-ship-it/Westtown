@@ -8,7 +8,7 @@
 import { storage } from "@/src/utils/storage";
 import { genId } from "@/src/lib/format";
 
-export const API_BASE = process.env.EXPO_PUBLIC_API_URL as string;
+export const API_BASE = `${process.env.EXPO_PUBLIC_BACKEND_URL}/api`;
 
 const TOKEN_KEY = "wt_access_token";
 const QUEUE_KEY = "wt_sync_queue";

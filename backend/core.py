@@ -585,7 +585,9 @@ async def _customer_history(phone: str):
     d = _digits(phone)
     if not d:
         return [], {"calls": 0, "total_spent": 0.0, "last_call": ""}
-    ents = await db.entries.find({"company_id": COMPANY, "status": {"$ne": "canceled"}}, {"_id": 0}).to_list(50000)
+    ents = await db.entries.find(
+        {"company_id": COMPANY, "status": {"$ne": "canceled"}, "customer_phone": {"$nin": ["", None]}},
+        {"_id": 0}).to_list(50000)
     matched = [e for e in ents if _digits(e.get("customer_phone", "")) and _digits(e.get("customer_phone", "")) == d]
     matched.sort(key=lambda x: x.get("date") or "", reverse=True)
     total = round(sum(float(e.get("amount") or 0) for e in matched), 2)

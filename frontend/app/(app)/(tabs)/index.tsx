@@ -7,6 +7,7 @@ import {
   FlatList,
   ScrollView,
   RefreshControl,
+  ActivityIndicator,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
@@ -21,6 +22,7 @@ import {
   Receipt,
   HandCoins,
   CloudOff,
+  RefreshCw,
   SlidersHorizontal,
   LayoutGrid,
   Star,
@@ -74,6 +76,17 @@ export default function Dashboard() {
 
   const [snapshot, setSnapshot] = useState<any>(null);
   const [aaaDismissed, setAaaDismissed] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+
+  const onSyncNow = async () => {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      await trySync();
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const loadSnapshot = useCallback(async () => {
     try { const r = await apiGet("/dashboard/snapshot"); setSnapshot(r.data); } catch { /* ignore */ }
@@ -206,6 +219,18 @@ export default function Dashboard() {
                 : "Showing saved data"
               : `Offline${pending > 0 ? ` · ${pending} queued` : ""} — changes save & sync later`}
           </Text>
+          {pending > 0 && (
+            <Pressable testID="sync-now-btn" onPress={onSyncNow} disabled={syncing} style={styles.syncNowBtn}>
+              {syncing ? (
+                <ActivityIndicator size="small" color={colors.onBrand} />
+              ) : (
+                <>
+                  <RefreshCw size={13} color={colors.onBrand} />
+                  <Text style={styles.syncNowText}>SYNC NOW</Text>
+                </>
+              )}
+            </Pressable>
+          )}
         </View>
       )}
 
@@ -351,7 +376,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
-  offlineText: { color: colors.onBrand, fontFamily: fonts.displayBold, fontSize: 12 },
+  offlineText: { color: colors.onBrand, fontFamily: fonts.displayBold, fontSize: 12, flex: 1 },
+  syncNowBtn: {
+    marginLeft: "auto",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    minWidth: 92,
+    height: 30,
+    paddingHorizontal: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.onBrand,
+  },
+  syncNowText: { color: colors.onBrand, fontFamily: fonts.displayBold, fontSize: 11, letterSpacing: 0.5 },
   dateBar: {
     flexDirection: "row",
     alignItems: "center",

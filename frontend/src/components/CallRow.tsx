@@ -162,12 +162,12 @@ export default function CallRow({
               <Pencil size={10} color={colors.faint} />
             </Pressable>
           )}
-          {(e.customer_phone || e.ticket) && (
+          {(e.customer_phone || e.ticket) ? (
             <Text style={styles.meta} numberOfLines={1}>
               {e.customer_phone || ""}
               {e.ticket ? `  #${e.ticket}` : ""}
             </Text>
-          )}
+          ) : null}
         </View>
 
         <View style={{ alignItems: "flex-end" }}>

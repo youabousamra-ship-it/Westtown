@@ -71,6 +71,7 @@ export default function Wizard() {
     tire_plug: "",
     deadhead_miles: "",
     tax_on: false,
+    card_fee: true,
     service: "",
     provider: "",
     customer_phone: "",
@@ -148,6 +149,7 @@ export default function Wizard() {
         tire_plug: totals.plug,
         deadhead_miles: totals.miles,
         tax_applied: data.tax_on,
+        card_fee: data.card_fee,
         service: data.service,
         provider: data.provider,
         customer_phone: data.customer_phone,
@@ -520,7 +522,22 @@ export default function Wizard() {
               {saving ? <ActivityIndicator color={colors.muted} /> : <Clock size={16} color={colors.muted} />}
               <Text style={styles.laterText}>Add unmarked — mark payment later</Text>
             </Pressable>
-            <Text style={styles.cardFeeHint}>Card payments add a {cardPctLabel} processing fee.</Text>
+            <Pressable
+              testID="wizard-card-fee-toggle"
+              onPress={() => set("card_fee", !data.card_fee)}
+              style={[styles.cardFeeRow, data.card_fee && styles.cardFeeRowActive]}
+            >
+              <View style={styles.addonLabelWrap}>
+                <CreditCard size={16} color={data.card_fee ? colors.card : colors.muted} />
+                <Text style={[styles.addonLabel, data.card_fee && { color: colors.card }]}>
+                  Add {cardPctLabel} card fee {data.card_fee ? `(+${money(totals.total * CARD_FEE_PCT)})` : "— waived"}
+                </Text>
+              </View>
+              <View style={[styles.checkbox, data.card_fee && { backgroundColor: colors.card, borderColor: colors.card }]}>
+                {data.card_fee && <Check size={14} color={colors.onBrand} />}
+              </View>
+            </Pressable>
+            <Text style={styles.cardFeeHint}>Fee only applies when paid by CARD. Turn off for customers you don&apos;t charge it to.</Text>
           </View>
         )}
       </KeyboardAwareScrollView>
@@ -651,6 +668,17 @@ const styles = StyleSheet.create({
   grandVal: { color: colors.brand, fontFamily: fonts.monoBold, fontSize: 20 },
   reviewBreakdown: { color: colors.muted, fontFamily: fonts.mono, fontSize: 11, textAlign: "center", marginTop: spacing.sm, paddingHorizontal: spacing.md },
   cardFeeHint: { color: colors.faint, fontFamily: fonts.display, fontSize: 12, textAlign: "center" },
+  cardFeeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface2,
+    paddingHorizontal: spacing.md,
+    height: 52,
+  },
+  cardFeeRowActive: { borderColor: colors.card },
   repeatBanner: { borderWidth: 1, borderColor: colors.brand, backgroundColor: colors.surface2, padding: spacing.md, gap: 6 },
   repeatHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   repeatName: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 15, flexShrink: 1 },

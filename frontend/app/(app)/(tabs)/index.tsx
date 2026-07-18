@@ -46,6 +46,12 @@ const TABS: { key: "all" | "day" | "evening" | "night"; label: string }[] = [
   ...SHIFTS.map((s) => ({ key: s.key, label: s.label })),
 ];
 
+const TYPE_TABS: { key: "all" | "cash_call" | "battery"; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "cash_call", label: "Cash Calls" },
+  { key: "battery", label: "Batteries" },
+];
+
 export default function Dashboard() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -77,6 +83,15 @@ export default function Dashboard() {
   const [snapshot, setSnapshot] = useState<any>(null);
   const [aaaDismissed, setAaaDismissed] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [typeFilter, setTypeFilter] = useState<"all" | "cash_call" | "battery">("all");
+
+  const displayedEntries = useMemo(
+    () =>
+      typeFilter === "all"
+        ? entries
+        : entries.filter((e) => (e.entry_type || "cash_call") === typeFilter),
+    [entries, typeFilter]
+  );
 
   const onSyncNow = async () => {
     if (syncing) return;
@@ -165,12 +180,12 @@ export default function Dashboard() {
         <View style={styles.sheetTitleRow}>
           <Text style={styles.sheetTitle}>{shiftTitle}</Text>
           <Text style={styles.count}>
-            {entries.length} {entries.length === 1 ? "entry" : "entries"}
+            {displayedEntries.length} {displayedEntries.length === 1 ? "entry" : "entries"}
           </Text>
         </View>
       </View>
     ),
-    [entries.length, shiftTitle, router, snapshot, aaaDismissed, owner]
+    [displayedEntries.length, shiftTitle, router, snapshot, aaaDismissed, owner]
   );
 
   return (
@@ -275,6 +290,23 @@ export default function Dashboard() {
         </ScrollView>
       </View>
 
+      {/* Type filter (All / Cash Calls / Batteries) */}
+      <View style={styles.typeRow}>
+        {TYPE_TABS.map((t) => {
+          const active = typeFilter === t.key;
+          return (
+            <Pressable
+              key={t.key}
+              testID={`type-${t.key}`}
+              onPress={() => setTypeFilter(t.key)}
+              style={[styles.typeChip, active && styles.typeChipActive]}
+            >
+              <Text style={[styles.typeText, active && styles.typeTextActive]}>{t.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
       {/* Unmarked banner */}
       {unmarked > 0 && (
         <View style={styles.banner} testID="unmarked-banner">
@@ -287,7 +319,7 @@ export default function Dashboard() {
 
       {/* Entries list */}
       <FlatList
-        data={entries}
+        data={displayedEntries}
         keyExtractor={(e) => e.id}
         renderItem={({ item }) => (
           <CallRow entry={item} onMark={markEntry} onDelete={deleteEntry} />
@@ -425,6 +457,26 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
   chipText: { color: colors.muted, fontFamily: fonts.displayBold, fontSize: 12, letterSpacing: 0.5 },
   chipTextActive: { color: colors.onBrand },
+  typeRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  typeChip: {
+    flex: 1,
+    height: 34,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  typeChipActive: { backgroundColor: colors.surface3, borderColor: colors.onSurface2 },
+  typeText: { color: colors.faint, fontFamily: fonts.displayBold, fontSize: 11, letterSpacing: 0.5 },
+  typeTextActive: { color: colors.onSurface },
   banner: {
     flexDirection: "row",
     alignItems: "center",

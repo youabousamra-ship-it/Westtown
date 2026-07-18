@@ -100,6 +100,7 @@ class EntryIn(BaseModel):
     tire_plug: float = 0
     deadhead_miles: float = 0
     tax_applied: bool = False
+    card_fee: bool = True
     service: str = ""
     provider: str = ""
     customer_phone: str = ""
@@ -114,6 +115,7 @@ class EntryPatch(BaseModel):
     status: Optional[str] = None
     turned_in: Optional[bool] = None
     amount: Optional[float] = None
+    card_fee: Optional[bool] = None
 
 
 class PayoutIn(BaseModel):
@@ -224,7 +226,7 @@ def entry_public(e: dict) -> dict:
         "id", "date", "shift", "entry_type", "driver_name", "amount", "customer_phone",
         "provider", "ticket", "service", "payment_method", "status", "turned_in",
         "base_amount", "extra_equipment", "second_truck", "tire_plug", "deadhead_miles",
-        "deadhead_amount", "tax_applied", "tax_amount")}
+        "deadhead_amount", "tax_applied", "tax_amount", "card_fee")}
 
 
 CHARGE_TYPES = ("equipment", "damage", "adjustment", "loan")

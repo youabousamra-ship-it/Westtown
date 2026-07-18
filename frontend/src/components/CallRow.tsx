@@ -15,6 +15,7 @@ import {
 } from "lucide-react-native";
 import { colors, fonts, spacing } from "@/src/theme";
 import { money } from "@/src/lib/format";
+import { useSettings } from "@/src/context/SettingsContext";
 import type { Entry } from "@/src/context/LedgerContext";
 
 const PM = {
@@ -55,6 +56,9 @@ export default function CallRow({
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState(String(e.amount));
   useEffect(() => setVal(String(e.amount)), [e.amount]);
+  const { settings } = useSettings();
+  const feePct = settings.card_fee_pct ?? 0.04;
+  const feePctLabel = `${Math.round(feePct * 100)}%`;
 
   const saveAmount = () => {
     setEditing(false);
@@ -115,9 +119,19 @@ export default function CallRow({
             </Pressable>
           )}
           {e.status === "paid" && e.payment_method === "card" && (
-            <Text style={styles.fee}>
-              +4% {money(e.amount * 0.04)} = {money(e.amount * 1.04)}
-            </Text>
+            <Pressable
+              testID={`card-fee-toggle-${e.id}`}
+              onPress={() => onMark(e.id, { card_fee: e.card_fee === false })}
+              hitSlop={6}
+            >
+              {e.card_fee === false ? (
+                <Text style={styles.feeOff}>no card fee · tap to add</Text>
+              ) : (
+                <Text style={styles.fee}>
+                  +{feePctLabel} {money(e.amount * feePct)} = {money(e.amount * (1 + feePct))} · tap to waive
+                </Text>
+              )}
+            </Pressable>
           )}
         </View>
       </View>
@@ -229,6 +243,7 @@ const styles = StyleSheet.create({
     textAlign: "right",
   },
   fee: { color: colors.card, fontFamily: fonts.mono, fontSize: 10, marginTop: 2 },
+  feeOff: { color: colors.faint, fontFamily: fonts.mono, fontSize: 10, marginTop: 2, textDecorationLine: "underline" },
   actionRow: {
     flexDirection: "row",
     justifyContent: "space-between",

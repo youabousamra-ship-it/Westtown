@@ -41,7 +41,9 @@ async def analytics(period: str = "week", date: Optional[str] = None,
         float(e.get("extra_equipment") or 0) + float(e.get("second_truck") or 0)
         + float(e.get("tire_plug") or 0) + float(e.get("deadhead_amount") or 0) for e in ents), 2)
     totals["deadhead_total"] = round(sum(float(e.get("deadhead_amount") or 0) for e in ents), 2)
-    totals["card_fee_total"] = round(totals["card_total"] * card_fee_pct, 2)
+    card_fee_base = round(sum(float(e.get("amount") or 0) for e in ents
+                              if e.get("payment_method") == "card" and e.get("card_fee", True) is not False), 2)
+    totals["card_fee_total"] = round(card_fee_base * card_fee_pct, 2)
     # series buckets
     series = []
     total_days = (end - start).days + 1

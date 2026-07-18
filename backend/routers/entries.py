@@ -54,6 +54,8 @@ async def patch_entry(eid: str, body: EntryPatch, u: dict = Depends(get_current_
         upd["turned_in"] = body.turned_in
     if body.amount is not None:
         upd["amount"] = body.amount
+    if body.card_fee is not None:
+        upd["card_fee"] = body.card_fee
     upd["updated_at"] = now_iso()
     r = await db.entries.find_one_and_update({"id": eid, "company_id": COMPANY}, {"$set": upd})
     if not r:
@@ -80,15 +82,17 @@ async def summary(date: str, shift: str = "all", u: dict = Depends(get_current_u
     check = [e for e in active if e.get("payment_method") == "check"]
     amt = lambda arr: round(sum(float(e.get("amount") or 0) for e in arr), 2)
     card_total = amt(card)
+    card_fee_base = amt([e for e in card if e.get("card_fee", True) is not False])
     s = await db.settings.find_one({"id": "settings"}, {"_id": 0}) or DEFAULT_SETTINGS
     card_fee_pct = float(s.get("card_fee_pct") or 0.04)
+    card_fee_total = round(card_fee_base * card_fee_pct, 2)
     totals = {
         "total_sales": amt(active),
         "cash_total": amt(cash),
         "card_total": card_total,
         "check_total": amt(check),
-        "card_fee_total": round(card_total * card_fee_pct, 2),
-        "card_charged_total": round(card_total * (1 + card_fee_pct), 2),
+        "card_fee_total": card_fee_total,
+        "card_charged_total": round(card_total + card_fee_total, 2),
         "battery_total": amt([e for e in active if e.get("entry_type") == "battery"]),
         "cash_call_total": amt([e for e in active if e.get("entry_type") == "cash_call"]),
         "unmarked_count": len([e for e in rows if e.get("status") == "open"]),

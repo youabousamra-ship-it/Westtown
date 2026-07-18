@@ -42,6 +42,7 @@ export type Entry = {
   deadhead_amount?: number;
   tax_applied?: boolean;
   tax_amount?: number;
+  card_fee?: boolean;
 };
 
 export type Totals = {
@@ -191,6 +192,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       tire_plug: payload.entry_type === "battery" ? 0 : Number(payload.tire_plug) || 0,
       deadhead_miles: payload.entry_type === "battery" ? 0 : Number(payload.deadhead_miles) || 0,
       tax_applied: payload.entry_type === "battery" ? false : !!payload.tax_applied,
+      card_fee: payload.card_fee === false ? false : true,
       service: payload.entry_type === "battery" ? "" : payload.service || "",
       provider: payload.entry_type === "battery" ? "" : payload.provider || "",
       customer_phone: (payload.customer_phone || "").trim(),

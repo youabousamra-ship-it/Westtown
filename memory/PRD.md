@@ -149,3 +149,13 @@ Added and tested (31/31 backend + full frontend E2E, iteration_4):
   offline->online transition). Added a "SYNC NOW" button to the dashboard sync bar.
 - KNOWN non-blocking web-only warning: RN-web "Unexpected text node" on some screens (no red screen,
   functionality unaffected; ignore per web-only warning guidance).
+
+## Batch 8 (2026-07-18) — Editable driver/service on existing calls + native-crash fix
+- **Reassign driver / change service after ring-up**: PATCH /entries/{id} now accepts `driver_name` and
+  `service`. On the Sheet, tap the driver name (CallRow driver-edit) or the service line (service-edit) to
+  edit inline — text input + quick-pick chips of known drivers/services. Empty driver_name is ignored.
+  Driver balances/summary re-attribute to the reassigned driver. Tested 10/10 backend + 7/7 E2E.
+- **FIXED native-crash bug**: CallRow meta used `{(e.customer_phone || e.ticket) && <Text/>}`; when both
+  empty, `'' && <Text/>` leaked an empty string text node into a <View> (RN "Unexpected text node" — web
+  warning, but crashes native builds). Fixed with a ternary (`? <Text/> : null`). Verified 0 errors
+  (was ~24). GUARD: avoid `string && <JSX/>` — use `cond ? <JSX/> : null` or `!!string &&`.

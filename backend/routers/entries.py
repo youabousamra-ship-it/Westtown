@@ -56,6 +56,10 @@ async def patch_entry(eid: str, body: EntryPatch, u: dict = Depends(get_current_
         upd["amount"] = body.amount
     if body.card_fee is not None:
         upd["card_fee"] = body.card_fee
+    if body.driver_name is not None and body.driver_name.strip():
+        upd["driver_name"] = body.driver_name.strip()
+    if body.service is not None:
+        upd["service"] = body.service.strip()
     upd["updated_at"] = now_iso()
     r = await db.entries.find_one_and_update({"id": eid, "company_id": COMPANY}, {"$set": upd})
     if not r:

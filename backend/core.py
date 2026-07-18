@@ -116,6 +116,8 @@ class EntryPatch(BaseModel):
     turned_in: Optional[bool] = None
     amount: Optional[float] = None
     card_fee: Optional[bool] = None
+    driver_name: Optional[str] = None
+    service: Optional[str] = None
 
 
 class PayoutIn(BaseModel):

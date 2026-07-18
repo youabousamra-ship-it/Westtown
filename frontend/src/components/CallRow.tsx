@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { View, Text, Pressable, StyleSheet, TextInput } from "react-native";
+import { View, Text, Pressable, StyleSheet, TextInput, ScrollView } from "react-native";
 import {
   Banknote,
   CreditCard,
@@ -48,17 +48,41 @@ export default function CallRow({
   entry: e,
   onMark,
   onDelete,
+  drivers = [],
+  services = [],
 }: {
   entry: Entry;
   onMark: (id: string, updates: Partial<Entry>) => void;
   onDelete: (id: string) => void;
+  drivers?: string[];
+  services?: string[];
 }) {
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState(String(e.amount));
   useEffect(() => setVal(String(e.amount)), [e.amount]);
+  const [driverEditing, setDriverEditing] = useState(false);
+  const [nameVal, setNameVal] = useState(e.driver_name);
+  useEffect(() => setNameVal(e.driver_name), [e.driver_name]);
+  const [serviceEditing, setServiceEditing] = useState(false);
+  const [svcVal, setSvcVal] = useState(e.service || "");
+  useEffect(() => setSvcVal(e.service || ""), [e.service]);
   const { settings } = useSettings();
   const feePct = settings.card_fee_pct ?? 0.04;
   const feePctLabel = `${Math.round(feePct * 100)}%`;
+
+  const saveDriver = (name?: string) => {
+    const n = (name ?? nameVal).trim();
+    setDriverEditing(false);
+    if (n && n !== e.driver_name) onMark(e.id, { driver_name: n });
+    else setNameVal(e.driver_name);
+  };
+
+  const saveService = (svc?: string) => {
+    const s = (svc ?? svcVal).trim();
+    setServiceEditing(false);
+    if (s !== (e.service || "")) onMark(e.id, { service: s });
+    else setSvcVal(e.service || "");
+  };
 
   const saveAmount = () => {
     setEditing(false);
@@ -73,20 +97,70 @@ export default function CallRow({
     <View style={[styles.card, e.status === "open" && styles.cardOpen]} testID={`entry-row-${e.id}`}>
       <View style={styles.topRow}>
         <View style={{ flex: 1, paddingRight: spacing.sm }}>
-          <View style={styles.nameRow}>
-            {isBattery && <BatteryCharging size={16} color={colors.battery} />}
-            <Text style={styles.driver} numberOfLines={1}>
-              {e.driver_name || "—"}
-            </Text>
-            {e.pending && <CloudOff size={13} color={colors.faint} />}
-          </View>
+          {driverEditing ? (
+            <View style={{ gap: 6 }}>
+              <TextInput
+                testID={`driver-input-${e.id}`}
+                autoFocus
+                value={nameVal}
+                onChangeText={setNameVal}
+                onSubmitEditing={() => saveDriver()}
+                placeholder="Driver name"
+                placeholderTextColor={colors.faint}
+                style={styles.editInput}
+              />
+              {drivers.length > 0 && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chipScroll}>
+                  {drivers.filter((d) => d !== e.driver_name).map((d) => (
+                    <Pressable key={d} testID={`driver-pick-${e.id}-${d}`} onPress={() => saveDriver(d)} style={styles.pickChip}>
+                      <Text style={styles.pickChipText}>{d}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              )}
+            </View>
+          ) : (
+            <Pressable testID={`driver-edit-${e.id}`} onPress={() => setDriverEditing(true)} style={styles.nameRow} hitSlop={4}>
+              {isBattery && <BatteryCharging size={16} color={colors.battery} />}
+              <Text style={styles.driver} numberOfLines={1}>
+                {e.driver_name || "—"}
+              </Text>
+              <Pencil size={11} color={colors.faint} />
+              {e.pending && <CloudOff size={13} color={colors.faint} />}
+            </Pressable>
+          )}
           {isBattery ? (
             <Text style={styles.batteryTag}>BATTERY SALE</Text>
+          ) : serviceEditing ? (
+            <View style={{ gap: 6, marginTop: 6 }}>
+              <TextInput
+                testID={`service-input-${e.id}`}
+                autoFocus
+                value={svcVal}
+                onChangeText={setSvcVal}
+                onSubmitEditing={() => saveService()}
+                placeholder="Service (e.g. Tow, Tire, Jumpstart, Fuel)"
+                placeholderTextColor={colors.faint}
+                style={styles.editInput}
+              />
+              {services.length > 0 && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chipScroll}>
+                  {services.filter((s) => s !== e.service).map((s) => (
+                    <Pressable key={s} testID={`service-pick-${e.id}-${s}`} onPress={() => saveService(s)} style={styles.pickChip}>
+                      <Text style={styles.pickChipText}>{s}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              )}
+            </View>
           ) : (
-            <Text style={styles.sub} numberOfLines={1}>
-              {e.service ? e.service : "—"}
-              {e.provider ? `  ·  ${e.provider}` : ""}
-            </Text>
+            <Pressable testID={`service-edit-${e.id}`} onPress={() => setServiceEditing(true)} style={styles.subRow} hitSlop={4}>
+              <Text style={styles.sub} numberOfLines={1}>
+                {e.service ? e.service : "Set service"}
+                {e.provider ? `  ·  ${e.provider}` : ""}
+              </Text>
+              <Pencil size={10} color={colors.faint} />
+            </Pressable>
           )}
           {(e.customer_phone || e.ticket) && (
             <Text style={styles.meta} numberOfLines={1}>
@@ -227,6 +301,26 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
   driver: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 16 },
   sub: { color: colors.onSurface2, fontSize: 13, marginTop: 2 },
+  subRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 },
+  editInput: {
+    color: colors.onSurface,
+    fontFamily: fonts.displayBold,
+    fontSize: 15,
+    borderWidth: 2,
+    borderColor: colors.brand,
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+  },
+  chipScroll: { gap: 6, paddingVertical: 2 },
+  pickChip: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface3,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+  },
+  pickChipText: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 12 },
   batteryTag: { color: colors.battery, fontFamily: fonts.displayBold, fontSize: 11, letterSpacing: 1, marginTop: 2 },
   meta: { color: colors.faint, fontFamily: fonts.mono, fontSize: 11, marginTop: 2 },
   amountBtn: { flexDirection: "row", alignItems: "center", gap: 4 },

@@ -73,7 +73,11 @@ export default function Dashboard() {
     deleteEntry,
     deletePayout,
     reloadRefs,
+    driverNames,
+    services,
   } = useLedger();
+
+  const serviceNames = useMemo(() => services.map((s) => s.name), [services]);
 
   const unmarked = summary?.totals?.unmarked_count || 0;
   const isToday = date === todayStr();
@@ -322,7 +326,7 @@ export default function Dashboard() {
         data={displayedEntries}
         keyExtractor={(e) => e.id}
         renderItem={({ item }) => (
-          <CallRow entry={item} onMark={markEntry} onDelete={deleteEntry} />
+          <CallRow entry={item} onMark={markEntry} onDelete={deleteEntry} drivers={driverNames} services={serviceNames} />
         )}
         ListHeaderComponent={header}
         contentContainerStyle={{

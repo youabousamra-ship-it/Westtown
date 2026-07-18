@@ -137,3 +137,15 @@ Added and tested (31/31 backend + full frontend E2E, iteration_4):
   include_router + startup/shutdown). Behavior-neutral; 88/88 regression tests pass (iteration_9).
   NOTE: routers use `from core import *` (core defines __all__ incl. underscore helpers). ai.py needs
   its own `import os` (stdlib not exported by core). Backup: none — server.py.bak removed after verify.
+
+## Batch 7 (2026-07-18) — Per-call card fee + Battery separation + Offline sync fix
+- **Per-call card fee**: Entry now has `card_fee` (bool, default True). Wizard payment step has an "Add 4%
+  card fee" toggle (default ON); CallRow lets you tap the fee line to waive/re-add on existing card calls.
+  /summary + /analytics compute card_fee_total only over CARD entries where card_fee != false; legacy
+  entries (missing field) default to fee ON. Rate from settings.card_fee_pct. Tested 8/8 + E2E.
+- **Battery separation**: Sheet has a type filter (All / Cash Calls / Batteries) filtering the list + count;
+  battery kept as its own 'BATTERY SALES' subtotal in SummaryPanel and still counted in overall sales.
+- **Offline sync fix**: queue now drains on app mount / when online / on foreground (was only on
+  offline->online transition). Added a "SYNC NOW" button to the dashboard sync bar.
+- KNOWN non-blocking web-only warning: RN-web "Unexpected text node" on some screens (no red screen,
+  functionality unaffected; ignore per web-only warning guidance).

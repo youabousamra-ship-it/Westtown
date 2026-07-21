@@ -44,3 +44,18 @@ async def me(u: dict = Depends(get_current_user)):
 @router.post("/auth/logout")
 async def logout(u: dict = Depends(get_current_user)):
     return {"ok": True}
+
+
+@router.delete("/auth/me")
+async def delete_my_account(u: dict = Depends(get_current_user)):
+    if u.get("role") == "owner":
+        owners = await db.users.count_documents(
+            {"company_id": COMPANY, "role": "owner", "status": "active"}
+        )
+        if owners <= 1:
+            raise HTTPException(
+                400,
+                "You are the only owner. Assign another owner before deleting your account.",
+            )
+    await db.users.delete_one({"id": u["id"], "company_id": COMPANY})
+    return {"ok": True}

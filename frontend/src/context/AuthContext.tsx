@@ -12,6 +12,7 @@ type AuthState = {
     pin: string
   ) => Promise<{ ok: boolean; pending?: boolean; error?: string }>;
   logout: () => Promise<void>;
+  deleteAccount: () => Promise<{ ok: boolean; error?: string }>;
 };
 
 const Ctx = createContext<AuthState>({} as AuthState);
@@ -71,7 +72,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   };
 
-  const value = useMemo(() => ({ user, ready, login, register, logout }), [user, ready]);
+  const deleteAccount: AuthState["deleteAccount"] = async () => {
+    try {
+      await mutate("DELETE", "/auth/me");
+      await clearToken();
+      setUser(null);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: errorMessage(e) };
+    }
+  };
+
+  const value = useMemo(
+    () => ({ user, ready, login, register, logout, deleteAccount }),
+    [user, ready]
+  );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

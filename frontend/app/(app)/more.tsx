@@ -1,14 +1,36 @@
-import { View, Text, StyleSheet, Pressable, ScrollView } from "react-native";
+import { View, Text, StyleSheet, Pressable, ScrollView, Alert } from "react-native";
 import { useRouter } from "expo-router";
-import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning, Receipt, Warehouse, ShieldCheck, ListChecks, Trophy, Fuel, GraduationCap, Contact, Sparkles } from "lucide-react-native";
+import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning, Receipt, Warehouse, ShieldCheck, ListChecks, Trophy, Fuel, GraduationCap, Contact, Sparkles, UserX, ShieldCheck as Shield, LifeBuoy } from "lucide-react-native";
 import ScreenHeader from "@/src/components/ScreenHeader";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, fonts, spacing } from "@/src/theme";
 
 export default function More() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, deleteAccount } = useAuth();
   const owner = user?.role === "owner";
+
+  const confirmDelete = () => {
+    Alert.alert(
+      "Delete your account?",
+      "This permanently deletes your account and signs you out. This cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            const res = await deleteAccount();
+            if (res.ok) {
+              router.replace("/login");
+            } else {
+              Alert.alert("Couldn't delete account", res.error || "Please try again.");
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const items = [
     { key: "assistant", label: "AI Assistant", desc: "Ask about sales, drivers, profit", Icon: Sparkles, to: "/(app)/assistant", show: owner },
@@ -44,6 +66,38 @@ export default function More() {
             <ChevronRight size={20} color={colors.faint} />
           </Pressable>
         ))}
+
+        <Text style={styles.sectionLabel}>ACCOUNT & LEGAL</Text>
+        <Pressable testID="more-support" onPress={() => router.push("/(app)/support" as any)} style={styles.card}>
+          <View style={styles.iconBox}>
+            <LifeBuoy size={22} color={colors.brand} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>Help & Support</Text>
+            <Text style={styles.desc}>Contact us by email or phone</Text>
+          </View>
+          <ChevronRight size={20} color={colors.faint} />
+        </Pressable>
+        <Pressable testID="more-privacy" onPress={() => router.push("/(app)/privacy" as any)} style={styles.card}>
+          <View style={styles.iconBox}>
+            <Shield size={22} color={colors.brand} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>Privacy Policy</Text>
+            <Text style={styles.desc}>How we handle your data</Text>
+          </View>
+          <ChevronRight size={20} color={colors.faint} />
+        </Pressable>
+        <Pressable testID="delete-account" onPress={confirmDelete} style={styles.card}>
+          <View style={[styles.iconBox, { borderColor: colors.unmarked }]}>
+            <UserX size={22} color={colors.unmarked} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.label, { color: colors.unmarked }]}>Delete My Account</Text>
+            <Text style={styles.desc}>Permanently remove your account & sign out</Text>
+          </View>
+          <ChevronRight size={20} color={colors.faint} />
+        </Pressable>
       </ScrollView>
     </View>
   );
@@ -55,4 +109,5 @@ const styles = StyleSheet.create({
   iconBox: { height: 44, width: 44, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
   label: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 16 },
   desc: { color: colors.faint, fontSize: 12, marginTop: 2 },
+  sectionLabel: { color: colors.faint, fontFamily: fonts.displayBold, fontSize: 11, letterSpacing: 1, marginTop: spacing.md, marginBottom: spacing.xs },
 });

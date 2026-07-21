@@ -61,3 +61,31 @@ Phone: {phone}</p>
 @router.get("/privacy", response_class=HTMLResponse)
 async def privacy_policy():
     return _page("Privacy Policy", PRIVACY_SECTIONS, PRIVACY_PHONE)
+
+
+TERMS_SECTIONS = [
+    ("1. Acceptance of Terms", "Welcome to WJD Westtown (\u201cthe App\u201d). These Terms of Service (\u201cTerms\u201d) govern your access to and use of the WJD Westtown mobile application and related services.\n\nBy downloading, installing, accessing, or using the App, you agree to be bound by these Terms. If you do not agree, do not use the App."),
+    ("2. About the App", "WJD Westtown is a business management application designed to assist Westtown Towing with daily operations, including cash call management, sales tracking, truck and equipment maintenance, employee scheduling and timekeeping, dispatch notes, vehicle records, customer information, business reporting, and operational management. The App is intended for authorized business use only."),
+    ("3. Eligibility", "You must be at least 18 years old or otherwise authorized by Westtown Towing to use the App. You are responsible for ensuring that your use complies with all applicable laws and company policies."),
+    ("4. User Accounts", "You are responsible for maintaining the confidentiality of your login credentials, must not share your account, and are responsible for all activity under your account. Notify your administrator immediately if you suspect unauthorized access. We reserve the right to suspend or terminate accounts for unauthorized use or violations of these Terms."),
+    ("5. Acceptable Use", "You agree not to: use the App for unlawful purposes; access information without authorization; attempt to bypass security measures; upload malware; interfere with the App\u2019s operation; copy, reverse engineer, modify, or distribute the App except as permitted by law; or use the App in any manner that could damage Westtown Towing or its customers."),
+    ("6. Company Data", "All business records, customer information, maintenance records, dispatch records, reports, and operational data entered into the App remain the property of Westtown Towing unless otherwise required by law. Users may not copy, disclose, or remove confidential company information without authorization."),
+    ("7. Privacy", "Your use of the App is also governed by the WJD Westtown Privacy Policy. By using the App, you consent to the collection and use of information as described in the Privacy Policy."),
+    ("8. Availability", "We strive to keep the App available at all times but do not guarantee uninterrupted service. The App may be unavailable due to maintenance, software updates, internet outages, technical failures, or security incidents."),
+    ("9. Updates", "We may release updates that improve security, fix bugs, or add new features. Some updates may be required for continued use of the App."),
+    ("10. Intellectual Property", "The App, including its software, logos, graphics, text, databases, and other content, is owned by or licensed to WJD Westtown and is protected by applicable intellectual property laws. No ownership rights are transferred to users."),
+    ("11. Apple App Store Terms", "If you download the App from Apple\u2019s App Store, these Terms are between you and WJD Westtown, not Apple Inc. Apple is not responsible for the App or its content, has no maintenance/support obligation, and is not responsible for warranty, product liability, legal compliance, or IP infringement claims. To the maximum extent permitted by law, Apple shall have no liability arising from your use of the App. You represent that you are not located in an embargoed country or on any U.S. government restricted-parties list. Apple and its subsidiaries are third-party beneficiaries of these Terms and may enforce them."),
+    ("12. Disclaimer of Warranties", "The App is provided on an \u201cAS IS\u201d and \u201cAS AVAILABLE\u201d basis. To the fullest extent permitted by law, WJD Westtown disclaims all warranties, express or implied, including merchantability, fitness for a particular purpose, non-infringement, accuracy, and uninterrupted availability."),
+    ("13. Limitation of Liability", "To the maximum extent permitted by law, WJD Westtown and its owners, officers, employees, contractors, and affiliates shall not be liable for any indirect, incidental, special, consequential, or punitive damages arising from your use of the App. Our total liability shall not exceed the amount you paid, if any, for use of the App."),
+    ("14. Indemnification", "You agree to indemnify and hold harmless WJD Westtown and its affiliates from claims, damages, losses, liabilities, and expenses arising out of your misuse of the App, your violation of these Terms, or your violation of applicable laws or the rights of others."),
+    ("15. Termination", "We may suspend or terminate your access immediately if you violate these Terms, misuse the App, or no longer have authorization to use it. Upon termination, your right to use the App ends immediately."),
+    ("16. Governing Law", "These Terms are governed by the laws of the State of Michigan, without regard to its conflict of law principles. Any legal disputes shall be resolved in the appropriate state or federal courts located in Michigan."),
+    ("17. Severability", "If any provision of these Terms is found to be unenforceable, the remaining provisions will remain in full force and effect."),
+    ("18. Entire Agreement", "These Terms, together with the Privacy Policy, constitute the entire agreement between you and WJD Westtown regarding the App."),
+    ("19. Changes to These Terms", "We may update these Terms from time to time. Updated Terms become effective upon publication of the revised Effective Date. Continued use of the App after changes constitutes acceptance of the revised Terms."),
+]
+
+
+@router.get("/terms", response_class=HTMLResponse)
+async def terms_of_service():
+    return _page("Terms of Service", TERMS_SECTIONS, TERMS_PHONE)

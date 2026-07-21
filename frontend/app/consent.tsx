@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Modal } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Check, ShieldCheck } from "lucide-react-native";
+import { Check, ShieldCheck, X } from "lucide-react-native";
 
 import { storage } from "@/src/utils/storage";
-import { TERMS_SECTIONS, TOS_EFFECTIVE } from "@/src/legal";
+import { TERMS_SECTIONS, PRIVACY_SECTIONS, TOS_EFFECTIVE, PRIVACY_EFFECTIVE } from "@/src/legal";
 import { colors, fonts, spacing } from "@/src/theme";
 
 export const TOS_KEY = "wjd_tos_accepted_v1";
@@ -15,6 +15,7 @@ export default function Consent() {
   const router = useRouter();
   const [agreed, setAgreed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
 
   const accept = async () => {
     if (!agreed || saving) return;
@@ -44,6 +45,10 @@ export default function Consent() {
           By continuing you agree to the WJD Westtown Terms of Service and Privacy Policy. This app is for
           authorized Westtown Towing personnel only.
         </Text>
+        <Pressable testID="consent-view-privacy" onPress={() => setPrivacyOpen(true)} style={styles.privacyLinkRow}>
+          <ShieldCheck size={16} color={colors.brand} />
+          <Text style={styles.privacyLink}>View Privacy Policy</Text>
+        </Pressable>
         {TERMS_SECTIONS.map((s) => (
           <View key={s.h} style={styles.block}>
             <Text style={styles.h}>{s.h}</Text>
@@ -74,6 +79,26 @@ export default function Consent() {
           )}
         </Pressable>
       </View>
+
+      <Modal visible={privacyOpen} animationType="slide" onRequestClose={() => setPrivacyOpen(false)}>
+        <View style={[styles.container, { paddingTop: insets.top + spacing.md }]}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.title}>Privacy Policy</Text>
+            <Pressable testID="consent-privacy-close" onPress={() => setPrivacyOpen(false)} style={styles.closeBtn}>
+              <X size={22} color={colors.onSurface} />
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.xl }}>
+            <Text style={styles.subtitle}>Effective {PRIVACY_EFFECTIVE}</Text>
+            {PRIVACY_SECTIONS.map((s) => (
+              <View key={s.h} style={styles.block}>
+                <Text style={styles.h}>{s.h}</Text>
+                <Text style={styles.b}>{s.b}</Text>
+              </View>
+            ))}
+          </ScrollView>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -85,7 +110,9 @@ const styles = StyleSheet.create({
   title: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 22 },
   subtitle: { color: colors.faint, fontSize: 12, marginTop: 2 },
   scroll: { flex: 1, borderTopWidth: 1, borderColor: colors.border },
-  lead: { color: colors.onSurface2, fontSize: 14, lineHeight: 21, marginBottom: spacing.lg },
+  lead: { color: colors.onSurface2, fontSize: 14, lineHeight: 21, marginBottom: spacing.md },
+  privacyLinkRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: spacing.lg },
+  privacyLink: { color: colors.brand, fontFamily: fonts.displayBold, fontSize: 14, textDecorationLine: "underline" },
   block: { marginBottom: spacing.lg },
   h: { color: colors.brand, fontFamily: fonts.displayBold, fontSize: 15, marginBottom: 6, letterSpacing: 0.3 },
   b: { color: colors.onSurface2, fontSize: 14, lineHeight: 21 },
@@ -97,4 +124,6 @@ const styles = StyleSheet.create({
   btn: { backgroundColor: colors.brand, height: 52, alignItems: "center", justifyContent: "center" },
   btnDisabled: { opacity: 0.4 },
   btnText: { color: colors.onBrand, fontFamily: fonts.displayBold, fontSize: 16, letterSpacing: 0.5 },
+  modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: spacing.lg, paddingBottom: spacing.md, borderBottomWidth: 1, borderColor: colors.border },
+  closeBtn: { height: 40, width: 40, alignItems: "center", justifyContent: "center" },
 });

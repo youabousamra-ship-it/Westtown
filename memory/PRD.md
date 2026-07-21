@@ -159,3 +159,10 @@ Added and tested (31/31 backend + full frontend E2E, iteration_4):
   empty, `'' && <Text/>` leaked an empty string text node into a <View> (RN "Unexpected text node" — web
   warning, but crashes native builds). Fixed with a ternary (`? <Text/> : null`). Verified 0 errors
   (was ~24). GUARD: avoid `string && <JSX/>` — use `cond ? <JSX/> : null` or `!!string &&`.
+
+## Batch 9 (2026-07-21) — Driver reassignment audit trail
+- On reassigning a call's driver, a reason prompt appears (chips: Truck down / Unavailable / Closer unit /
+  Shift change, or free text, or Skip). PATCH /entries/{id} accepts `reassign_reason`; backend appends a
+  `reassignments` record {from,to,reason,at,by} (uses find current doc + $push; no dup on same-driver;
+  non-driver patches don't record). CallRow shows latest as '↔ from → to · reason (by)  +N more'.
+  Verified 4/4 backend + frontend SAVE/SKIP/CANCEL + reload persistence, 0 text-node errors (iteration_16).

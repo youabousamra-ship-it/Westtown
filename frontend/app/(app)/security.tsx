@@ -5,6 +5,7 @@ import { ShieldAlert, ShieldCheck, Camera, Clock, LogIn, Trash2, Check } from "l
 
 import ScreenHeader from "@/src/components/ScreenHeader";
 import { apiGet, mutate } from "@/src/lib/api";
+import { useAuth } from "@/src/context/AuthContext";
 import { useToast } from "@/src/context/ToastContext";
 import { colors, fonts, spacing } from "@/src/theme";
 
@@ -27,6 +28,8 @@ function timeAgo(iso: string) {
 
 export default function Security() {
   const toast = useToast();
+  const { user } = useAuth();
+  const owner = user?.role === "owner";
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"open" | "all">("open");
@@ -67,6 +70,10 @@ export default function Security() {
     <View style={styles.container}>
       <ScreenHeader title="Security Log" subtitle="Monitored activity — owners only" />
 
+      {!owner ? (
+        <Text style={styles.emptyText}>This section is only available to owners.</Text>
+      ) : (
+      <>
       <View style={styles.tabs}>
         <Pressable testID="sec-tab-open" onPress={() => setTab("open")} style={[styles.tab, tab === "open" && styles.tabOn]}>
           <Text style={[styles.tabText, tab === "open" && styles.tabTextOn]}>OPEN</Text>
@@ -119,6 +126,8 @@ export default function Security() {
           );
         })}
       </ScrollView>
+      </>
+      )}
     </View>
   );
 }

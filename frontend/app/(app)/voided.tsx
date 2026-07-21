@@ -5,10 +5,13 @@ import { Ban } from "lucide-react-native";
 
 import ScreenHeader from "@/src/components/ScreenHeader";
 import { apiGet } from "@/src/lib/api";
+import { useAuth } from "@/src/context/AuthContext";
 import { money } from "@/src/lib/format";
 import { colors, fonts, spacing } from "@/src/theme";
 
 export default function Voided() {
+  const { user } = useAuth();
+  const owner = user?.role === "owner";
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -27,6 +30,9 @@ export default function Voided() {
   return (
     <View style={styles.container}>
       <ScreenHeader title="Voided Calls" subtitle="Deleted / voided entries — kept for review" />
+      {!owner ? (
+        <Text style={styles.emptyText}>This section is only available to owners.</Text>
+      ) : (
       <ScrollView
         contentContainerStyle={{ padding: spacing.lg, paddingBottom: 60, gap: spacing.sm }}
         refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={colors.brand} />}
@@ -54,6 +60,7 @@ export default function Voided() {
           </View>
         ))}
       </ScrollView>
+      )}
     </View>
   );
 }

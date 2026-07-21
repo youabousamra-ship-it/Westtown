@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, DollarSign } from "lucide-react-native";
 
 import ScreenHeader from "@/src/components/ScreenHeader";
 import { apiGet, mutate } from "@/src/lib/api";
+import { useAuth } from "@/src/context/AuthContext";
 import { useToast } from "@/src/context/ToastContext";
 import { addDays, todayStr } from "@/src/lib/shifts";
 import { money } from "@/src/lib/format";
@@ -18,6 +19,8 @@ function mondayOf(dateStr: string): string {
 
 export default function Labor() {
   const toast = useToast();
+  const { user } = useAuth();
+  const owner = user?.role === "owner";
   const [weekStart, setWeekStart] = useState(() => mondayOf(todayStr()));
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -54,6 +57,15 @@ export default function Labor() {
   };
 
   const rows = data?.rows || [];
+
+  if (!owner) {
+    return (
+      <View style={styles.container}>
+        <ScreenHeader title="Labor Cost" subtitle="Owner only" />
+        <Text style={styles.empty}>This section is only available to owners.</Text>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>

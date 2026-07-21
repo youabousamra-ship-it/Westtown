@@ -1,6 +1,6 @@
 import { View, Text, StyleSheet, Pressable, ScrollView, Alert } from "react-native";
 import { useRouter } from "expo-router";
-import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning, Receipt, Warehouse, ShieldCheck, ListChecks, Trophy, Fuel, GraduationCap, Contact, Sparkles, UserX, ShieldCheck as Shield, LifeBuoy, FileText } from "lucide-react-native";
+import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning, Receipt, Warehouse, ShieldCheck, ListChecks, Trophy, Fuel, GraduationCap, Contact, Sparkles, UserX, ShieldCheck as Shield, LifeBuoy, FileText, ShieldAlert } from "lucide-react-native";
 import ScreenHeader from "@/src/components/ScreenHeader";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, fonts, spacing } from "@/src/theme";
@@ -46,7 +46,8 @@ export default function More() {
     { key: "reminders", label: "Driver Reminders", desc: "Daily/weekly driver checklist", Icon: ListChecks, to: "/(app)/reminders", show: true },
     { key: "scorecard", label: "Driver Scorecard", desc: "AAA score, calls, complaints", Icon: Trophy, to: "/(app)/scorecard", show: true },
     { key: "complaints", label: "Complaints & Notes", desc: "Damage, customer & driver notes", Icon: MessageSquareWarning, to: "/(app)/complaints", show: true },
-    { key: "expenses", label: "Expenses", desc: "Log every cost — feeds P&L", Icon: Receipt, to: "/(app)/expenses", show: owner },
+    { key: "expenses", label: "Expenses", desc: "Log every cost — feeds P&L", Icon: Receipt, to: "/(app)/expenses", show: true },
+    { key: "security", label: "Security Log", desc: "Monitored activity & alerts", Icon: ShieldAlert, to: "/(app)/security", show: owner },
     { key: "settings", label: "Company Settings", desc: "Name, logo, contact info", Icon: Cog, to: "/(app)/settings", show: owner },
   ].filter((i) => i.show);
 

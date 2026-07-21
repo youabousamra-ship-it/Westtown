@@ -9,7 +9,7 @@ router = APIRouter()
 
 @router.get("/expenses")
 async def get_expenses(date_from: Optional[str] = None, date_to: Optional[str] = None,
-                       truck_id: Optional[str] = None, u: dict = Depends(require_owner)):
+                       truck_id: Optional[str] = None, u: dict = Depends(get_current_user)):
     q: Dict[str, Any] = {"company_id": COMPANY}
     if date_from and date_to:
         q["date"] = {"$gte": date_from, "$lte": date_to}
@@ -19,7 +19,7 @@ async def get_expenses(date_from: Optional[str] = None, date_to: Optional[str] =
 
 
 @router.post("/expenses")
-async def add_expense(body: ExpenseIn, u: dict = Depends(require_owner)):
+async def add_expense(body: ExpenseIn, u: dict = Depends(get_current_user)):
     doc = body.dict()
     doc.update({"id": new_id(), "company_id": COMPANY, "created_by": u["name"], "created_at": now_iso()})
     await db.expenses.insert_one(doc)

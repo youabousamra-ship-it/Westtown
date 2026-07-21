@@ -3,13 +3,22 @@ import { apiGet, mutate, setToken, clearToken, loadToken, errorMessage, ApiError
 
 export type User = { id: string; name: string; role: "owner" | "dispatcher" };
 
+export type RegisterInput = {
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone: string;
+  address: string;
+  agreed: boolean;
+  pin: string;
+};
+
 type AuthState = {
   user: User | null; // null while checking
   ready: boolean;
   login: (pin: string) => Promise<{ ok: boolean; notFound?: boolean; error?: string }>;
   register: (
-    name: string,
-    pin: string
+    input: RegisterInput
   ) => Promise<{ ok: boolean; pending?: boolean; error?: string }>;
   logout: () => Promise<void>;
   deleteAccount: () => Promise<{ ok: boolean; error?: string }>;
@@ -49,9 +58,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const register: AuthState["register"] = async (name, pin) => {
+  const register: AuthState["register"] = async (input) => {
     try {
-      const { data } = await mutate("POST", "/auth/register", { name, pin });
+      const { data } = await mutate("POST", "/auth/register", {
+        first_name: input.first_name,
+        last_name: input.last_name,
+        email: input.email,
+        phone: input.phone,
+        address: input.address,
+        agreed: input.agreed,
+        pin: input.pin,
+      });
       if (!data) return { ok: false, error: "You're offline — connect to sign up." };
       if (data.pending) return { ok: true, pending: true };
       if (data.access_token) await setToken(data.access_token);

@@ -41,7 +41,7 @@ const META: Record<Step, { title: string; Icon: any }> = {
   amount: { title: "How much?", Icon: DollarSign },
   service: { title: "What service?", Icon: Wrench },
   source: { title: "Where's the call from?", Icon: Radio },
-  phone: { title: "Customer phone?", Icon: Phone },
+  phone: { title: "Customer details?", Icon: Phone },
   ticket: { title: "Ticket / Call #?", Icon: Hash },
   payment: { title: "How was it paid?", Icon: Banknote },
 };
@@ -75,6 +75,10 @@ export default function Wizard() {
     service: "",
     provider: "",
     customer_phone: "",
+    customer_name: "",
+    customer_email: "",
+    sms_opt_in: false,
+    email_opt_in: false,
     ticket: "",
   });
 
@@ -153,6 +157,10 @@ export default function Wizard() {
         service: data.service,
         provider: data.provider,
         customer_phone: data.customer_phone,
+        customer_name: data.customer_name,
+        customer_email: data.customer_email,
+        sms_opt_in: data.sms_opt_in,
+        email_opt_in: data.email_opt_in,
         ticket: data.ticket,
         entry_type: isBattery ? "battery" : "cash_call",
       },
@@ -435,6 +443,14 @@ export default function Wizard() {
         {step === "phone" && (
           <View style={{ gap: spacing.md }}>
             <TextInput
+              testID="wizard-name-input"
+              style={styles.input}
+              placeholder="Customer name (optional)"
+              placeholderTextColor={colors.faint}
+              value={data.customer_name}
+              onChangeText={(v) => set("customer_name", v)}
+            />
+            <TextInput
               testID="wizard-phone-input"
               autoFocus
               keyboardType="phone-pad"
@@ -444,6 +460,34 @@ export default function Wizard() {
               value={data.customer_phone}
               onChangeText={(v) => set("customer_phone", v)}
             />
+            <TextInput
+              testID="wizard-email-input"
+              autoCapitalize="none"
+              keyboardType="email-address"
+              style={styles.input}
+              placeholder="Customer email (optional)"
+              placeholderTextColor={colors.faint}
+              value={data.customer_email}
+              onChangeText={(v) => set("customer_email", v)}
+            />
+            <Pressable
+              testID="wizard-sms-optin"
+              onPress={() => set("sms_opt_in", !data.sms_opt_in)}
+              style={[styles.optRow, data.sms_opt_in && styles.optRowActive]}
+            >
+              <View style={styles.addonLabelWrap}>
+                <Phone size={16} color={data.sms_opt_in ? colors.brand : colors.muted} />
+                <Text style={[styles.addonLabel, data.sms_opt_in && { color: colors.brand }]}>
+                  Customer OK to receive texts / offers
+                </Text>
+              </View>
+              <View style={[styles.checkbox, data.sms_opt_in && { backgroundColor: colors.brand, borderColor: colors.brand }]}>
+                {data.sms_opt_in && <Check size={14} color={colors.onBrand} />}
+              </View>
+            </Pressable>
+            <Text style={styles.optHint}>
+              Saved to the customer record for future marketing. Keep customer info confidential.
+            </Text>
             {lookup && (lookup.customer || (lookup.stats && lookup.stats.calls > 0)) && (
               <View style={styles.repeatBanner} testID="wizard-repeat-customer">
                 <View style={styles.repeatHead}>
@@ -679,6 +723,18 @@ const styles = StyleSheet.create({
     height: 52,
   },
   cardFeeRowActive: { borderColor: colors.card },
+  optRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface2,
+    paddingHorizontal: spacing.md,
+    height: 52,
+  },
+  optRowActive: { borderColor: colors.brand },
+  optHint: { color: colors.faint, fontSize: 12, lineHeight: 17 },
   repeatBanner: { borderWidth: 1, borderColor: colors.brand, backgroundColor: colors.surface2, padding: spacing.md, gap: 6 },
   repeatHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   repeatName: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 15, flexShrink: 1 },

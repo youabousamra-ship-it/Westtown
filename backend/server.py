@@ -17,6 +17,7 @@ from routers import reference
 from routers import reminders
 from routers import safety
 from routers import scorecard
+from routers import security
 from routers import settings
 from routers import staff
 from routers import storage
@@ -40,6 +41,7 @@ app.include_router(reference.router, prefix="/api")
 app.include_router(reminders.router, prefix="/api")
 app.include_router(safety.router, prefix="/api")
 app.include_router(scorecard.router, prefix="/api")
+app.include_router(security.router, prefix="/api")
 app.include_router(settings.router, prefix="/api")
 app.include_router(staff.router, prefix="/api")
 app.include_router(storage.router, prefix="/api")

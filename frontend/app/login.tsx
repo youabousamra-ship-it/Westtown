@@ -7,13 +7,16 @@ import {
   Animated,
   ActivityIndicator,
   TextInput,
+  ScrollView,
+  Modal,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { Truck, Lock, Delete, MapPin, Phone } from "lucide-react-native";
+import { Truck, Lock, Delete, MapPin, Phone, Check, ShieldCheck, X } from "lucide-react-native";
 
 import { useAuth } from "@/src/context/AuthContext";
+import { CONFIDENTIALITY_AGREEMENT } from "@/src/legal";
 import { colors, fonts, spacing } from "@/src/theme";
 
 const HERO = require("../assets/images/login-truck.jpg");
@@ -24,7 +27,13 @@ export default function Login() {
   const { login, register } = useAuth();
   const [pin, setPin] = useState("");
   const [mode, setMode] = useState<"pin" | "register" | "pending">("pin");
-  const [name, setName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [email, setEmail] = useState("");
+  const [regPhone, setRegPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [agreed, setAgreed] = useState(false);
+  const [agreementOpen, setAgreementOpen] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const shake = useRef(new Animated.Value(0)).current;
@@ -65,13 +74,40 @@ export default function Login() {
   };
 
   const submitRegister = async () => {
-    if (!name.trim()) return;
+    if (!firstName.trim() || !lastName.trim() || !email.trim() || !regPhone.trim() || !address.trim()) {
+      setError("Please fill in all fields.");
+      return;
+    }
+    if (!agreed) {
+      setError("You must accept the confidentiality agreement.");
+      return;
+    }
     setLoading(true);
-    const res = await register(name.trim(), pin);
+    const res = await register({
+      first_name: firstName.trim(),
+      last_name: lastName.trim(),
+      email: email.trim(),
+      phone: regPhone.trim(),
+      address: address.trim(),
+      agreed,
+      pin,
+    });
     setLoading(false);
     if (res.pending) setMode("pending");
     else if (res.ok) router.replace("/(app)");
     else setError(res.error || "Failed");
+  };
+
+  const resetRegister = () => {
+    setMode("pin");
+    setPin("");
+    setFirstName("");
+    setLastName("");
+    setEmail("");
+    setRegPhone("");
+    setAddress("");
+    setAgreed(false);
+    setError("");
   };
 
   const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
@@ -150,41 +186,107 @@ export default function Login() {
         )}
 
         {mode === "register" && (
-          <View style={{ flex: 1, justifyContent: "center" }}>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{ paddingVertical: spacing.lg }}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
             <Text style={styles.tagText}>NEW DISPATCHER</Text>
             <Text style={styles.title}>Set up your account</Text>
             <Text style={styles.body}>
-              PIN <Text style={styles.mono}>{pin}</Text> isn&apos;t set up yet. Add your name to
-              claim it.
+              PIN <Text style={styles.mono}>{pin}</Text> isn&apos;t set up yet. Enter your details to
+              request access. An owner must approve you.
             </Text>
+
+            <View style={styles.fieldRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fieldLabel}>FIRST NAME</Text>
+                <TextInput
+                  testID="register-first-input"
+                  style={styles.input}
+                  placeholder="Jane"
+                  placeholderTextColor={colors.faint}
+                  value={firstName}
+                  onChangeText={setFirstName}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fieldLabel}>LAST NAME</Text>
+                <TextInput
+                  testID="register-last-input"
+                  style={styles.input}
+                  placeholder="Doe"
+                  placeholderTextColor={colors.faint}
+                  value={lastName}
+                  onChangeText={setLastName}
+                />
+              </View>
+            </View>
+
+            <Text style={styles.fieldLabel}>EMAIL</Text>
             <TextInput
-              testID="register-name-input"
+              testID="register-email-input"
               style={styles.input}
-              placeholder="e.g. Jane"
+              placeholder="jane@example.com"
               placeholderTextColor={colors.faint}
-              value={name}
-              onChangeText={setName}
-              autoFocus
+              autoCapitalize="none"
+              keyboardType="email-address"
+              value={email}
+              onChangeText={setEmail}
             />
+
+            <Text style={styles.fieldLabel}>PHONE</Text>
+            <TextInput
+              testID="register-phone-input"
+              style={styles.input}
+              placeholder="810-555-1234"
+              placeholderTextColor={colors.faint}
+              keyboardType="phone-pad"
+              value={regPhone}
+              onChangeText={setRegPhone}
+            />
+
+            <Text style={styles.fieldLabel}>HOME ADDRESS</Text>
+            <TextInput
+              testID="register-address-input"
+              style={styles.input}
+              placeholder="123 Main St, Flint, MI"
+              placeholderTextColor={colors.faint}
+              value={address}
+              onChangeText={setAddress}
+            />
+
+            <Pressable testID="view-agreement" onPress={() => setAgreementOpen(true)} style={styles.agreementLinkRow}>
+              <ShieldCheck size={16} color={colors.brand} />
+              <Text style={styles.agreementLink}>Read Confidentiality &amp; Acceptable Use Agreement</Text>
+            </Pressable>
+
+            <Pressable testID="register-agree-checkbox" onPress={() => setAgreed((v) => !v)} style={styles.checkRow}>
+              <View style={[styles.box, agreed && styles.boxOn]}>{agreed && <Check size={15} color={colors.onBrand} />}</View>
+              <Text style={styles.checkText}>
+                I have read and agree to keep all company and customer information confidential. I will not
+                screenshot, photograph, or share this data with anyone unauthorized.
+              </Text>
+            </Pressable>
+
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Pressable testID="register-submit" style={styles.primaryBtn} onPress={submitRegister} disabled={loading}>
+            <Pressable
+              testID="register-submit"
+              style={[styles.primaryBtn, (!agreed) && styles.btnDisabled]}
+              onPress={submitRegister}
+              disabled={loading || !agreed}
+            >
               {loading ? (
-                <ActivityIndicator color={colors.onSurface} />
+                <ActivityIndicator color={colors.onBrand} />
               ) : (
-                <Text style={styles.primaryBtnText}>CREATE &amp; SIGN IN</Text>
+                <Text style={styles.primaryBtnText}>CREATE ACCOUNT</Text>
               )}
             </Pressable>
-            <Pressable
-              testID="back-to-pin"
-              onPress={() => {
-                setMode("pin");
-                setPin("");
-                setError("");
-              }}
-            >
+            <Pressable testID="back-to-pin" onPress={resetRegister}>
               <Text style={styles.link}>← Back to PIN</Text>
             </Pressable>
-          </View>
+          </ScrollView>
         )}
 
         {mode === "pending" && (
@@ -199,12 +301,7 @@ export default function Login() {
             </Text>
             <Pressable
               testID="pending-back-to-pin"
-              onPress={() => {
-                setMode("pin");
-                setPin("");
-                setName("");
-                setError("");
-              }}
+              onPress={resetRegister}
             >
               <Text style={styles.link}>← Back to PIN</Text>
             </Pressable>
@@ -224,6 +321,33 @@ export default function Login() {
           </View>
         )}
       </View>
+
+      <Modal visible={agreementOpen} animationType="slide" onRequestClose={() => setAgreementOpen(false)}>
+        <View style={[styles.root, { paddingTop: insets.top + spacing.md }]}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Confidentiality Agreement</Text>
+            <Pressable testID="agreement-close" onPress={() => setAgreementOpen(false)} style={styles.closeBtn}>
+              <X size={22} color={colors.onSurface} />
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.xl }}>
+            <Text style={styles.agreementBody}>{CONFIDENTIALITY_AGREEMENT}</Text>
+          </ScrollView>
+          <View style={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.md }}>
+            <Pressable
+              testID="agreement-accept"
+              style={styles.primaryBtn}
+              onPress={() => {
+                setAgreed(true);
+                setAgreementOpen(false);
+                setError("");
+              }}
+            >
+              <Text style={styles.primaryBtnText}>I AGREE</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -293,6 +417,19 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   primaryBtnText: { color: colors.onBrand, fontFamily: fonts.displayBold, fontSize: 15, letterSpacing: 1 },
+  btnDisabled: { opacity: 0.4 },
+  fieldRow: { flexDirection: "row", gap: spacing.md },
+  fieldLabel: { color: colors.muted, fontFamily: fonts.displayBold, fontSize: 10, letterSpacing: 1, marginBottom: 4 },
+  agreementLinkRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: spacing.md },
+  agreementLink: { color: colors.brand, fontFamily: fonts.displayBold, fontSize: 13, textDecorationLine: "underline" },
+  checkRow: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm, marginBottom: spacing.md },
+  box: { height: 24, width: 24, borderWidth: 2, borderColor: colors.borderStrong, alignItems: "center", justifyContent: "center", marginTop: 1 },
+  boxOn: { backgroundColor: colors.brand, borderColor: colors.brand },
+  checkText: { flex: 1, color: colors.onSurface2, fontSize: 12, lineHeight: 18 },
+  modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: spacing.lg, paddingBottom: spacing.md, borderBottomWidth: 1, borderColor: colors.border },
+  modalTitle: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 20 },
+  closeBtn: { height: 40, width: 40, alignItems: "center", justifyContent: "center" },
+  agreementBody: { color: colors.onSurface2, fontSize: 14, lineHeight: 22 },
   link: { color: colors.muted, fontSize: 14, textAlign: "center" },
   pendingIcon: {
     height: 56,

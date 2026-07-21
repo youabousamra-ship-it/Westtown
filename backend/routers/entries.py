@@ -37,6 +37,35 @@ async def create_entry(body: EntryIn, u: dict = Depends(get_current_user)):
         "turned_in": False, "created_by": u["name"], "created_at": now_iso(),
     })
     await db.entries.insert_one(doc)
+    # Capture / update customer record for future marketing (name, phone, email, opt-ins).
+    phone = (doc.get("customer_phone") or "").strip()
+    if doc.get("entry_type") != "battery" and _digits(phone) and len(_digits(phone)) >= 7:
+        d = _digits(phone)
+        rows = await db.customers.find({"company_id": COMPANY}, {"_id": 0}).to_list(5000)
+        match = next((r for r in rows if _digits(r.get("phone", "")) == d), None)
+        cust_name = (doc.get("customer_name") or "").strip()
+        cust_email = (doc.get("customer_email") or "").strip()
+        sms = bool(doc.get("sms_opt_in"))
+        eml = bool(doc.get("email_opt_in"))
+        if match:
+            upd = {}
+            if cust_name and not match.get("name"):
+                upd["name"] = cust_name
+            if cust_email and not match.get("email"):
+                upd["email"] = cust_email
+            if sms:
+                upd["sms_opt_in"] = True
+            if eml:
+                upd["email_opt_in"] = True
+            if upd:
+                await db.customers.update_one({"id": match["id"], "company_id": COMPANY}, {"$set": upd})
+        else:
+            await db.customers.insert_one({
+                "id": new_id(), "company_id": COMPANY, "name": cust_name or "Customer",
+                "ctype": "retail", "phone": phone, "email": cust_email, "address": "",
+                "contact_person": "", "notes": "", "sms_opt_in": sms, "email_opt_in": eml,
+                "vehicles": [], "created_by": u["name"], "created_at": now_iso(),
+            })
     return entry_public(doc)
 
 
@@ -85,6 +114,8 @@ async def patch_entry(eid: str, body: EntryPatch, u: dict = Depends(get_current_
 @router.delete("/entries/{eid}")
 async def delete_entry(eid: str, u: dict = Depends(get_current_user)):
     await db.entries.delete_one({"id": eid, "company_id": COMPANY})
+    if u.get("role") != "owner":
+        await flag_rapid_actions(u, "delete_entry")
     return {"ok": True}
 
 

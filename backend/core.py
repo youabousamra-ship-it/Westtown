@@ -87,7 +87,13 @@ class LoginIn(BaseModel):
 
 
 class RegisterIn(BaseModel):
-    name: str
+    name: str = ""
+    first_name: str = ""
+    last_name: str = ""
+    email: str = ""
+    phone: str = ""
+    address: str = ""
+    agreed: bool = False
     pin: str
 
 
@@ -104,6 +110,10 @@ class EntryIn(BaseModel):
     service: str = ""
     provider: str = ""
     customer_phone: str = ""
+    customer_name: str = ""
+    customer_email: str = ""
+    sms_opt_in: bool = False
+    email_opt_in: bool = False
     ticket: str = ""
     entry_type: str = "cash_call"
     date: str
@@ -227,12 +237,69 @@ class SettingsIn(BaseModel):
 def entry_public(e: dict) -> dict:
     return {k: e.get(k) for k in (
         "id", "date", "shift", "entry_type", "driver_name", "amount", "customer_phone",
+        "customer_name", "customer_email", "sms_opt_in", "email_opt_in",
         "provider", "ticket", "service", "payment_method", "status", "turned_in",
         "base_amount", "extra_equipment", "second_truck", "tire_plug", "deadhead_miles",
         "deadhead_amount", "tax_applied", "tax_amount", "card_fee", "reassignments")}
 
 
 CHARGE_TYPES = ("equipment", "damage", "adjustment", "loan")
+
+
+class SecurityEventIn(BaseModel):
+    event_type: str
+    detail: str = ""
+    severity: str = "warning"   # info | warning | critical
+
+
+# Business hours used for the "after-hours access" security flag (local time, 24h).
+BUSINESS_HOUR_START = 5
+BUSINESS_HOUR_END = 23
+
+# Thresholds for rapid data-change detection.
+RAPID_DELETE_WINDOW_MIN = 10
+RAPID_DELETE_THRESHOLD = 5
+FAILED_LOGIN_WINDOW_MIN = 15
+FAILED_LOGIN_THRESHOLD = 5
+
+SEVERITY_RANK = {"info": 0, "warning": 1, "critical": 2}
+
+
+async def log_security_event(actor_name: str, actor_id: str, event_type: str,
+                             detail: str = "", severity: str = "warning") -> dict:
+    """Persist a security/audit event that owners can review."""
+    doc = {
+        "id": new_id(), "company_id": COMPANY,
+        "actor_name": actor_name or "Unknown", "actor_id": actor_id or "",
+        "event_type": event_type, "detail": detail,
+        "severity": severity if severity in SEVERITY_RANK else "warning",
+        "resolved": False, "created_at": now_iso(),
+    }
+    await db.security_events.insert_one(doc)
+    return clean(doc)
+
+
+async def flag_rapid_actions(u: dict, action: str) -> None:
+    """Detect a burst of destructive/edit actions by one user and flag it."""
+    since = (datetime.now(timezone.utc) - timedelta(minutes=RAPID_DELETE_WINDOW_MIN)).isoformat()
+    n = await db.audit_actions.count_documents(
+        {"company_id": COMPANY, "actor_id": u.get("id"), "action": action, "created_at": {"$gte": since}}
+    )
+    await db.audit_actions.insert_one({
+        "id": new_id(), "company_id": COMPANY, "actor_id": u.get("id"),
+        "actor_name": u.get("name"), "action": action, "created_at": now_iso(),
+    })
+    if n + 1 >= RAPID_DELETE_THRESHOLD:
+        recent = await db.security_events.find_one({
+            "company_id": COMPANY, "actor_id": u.get("id"),
+            "event_type": "rapid_data_changes",
+            "created_at": {"$gte": since},
+        })
+        if not recent:
+            await log_security_event(
+                u.get("name"), u.get("id"), "rapid_data_changes",
+                f"{n + 1}+ '{action}' actions in {RAPID_DELETE_WINDOW_MIN} min", "critical",
+            )
 
 
 async def _balances():
@@ -581,6 +648,8 @@ class CustomerIn(BaseModel):
     address: str = ""
     contact_person: str = ""
     notes: str = ""
+    sms_opt_in: bool = False
+    email_opt_in: bool = False
     vehicles: List[str] = []
 
 
@@ -836,6 +905,7 @@ __all__ = [
     'SEED_REMINDERS',
     'SEED_SERVICES',
     'ScoreIn',
+    'SecurityEventIn',
     'SettingsIn',
     'StaffIn',
     'StaffPatch',
@@ -864,8 +934,10 @@ __all__ = [
     'client',
     'db',
     'entry_public',
+    'flag_rapid_actions',
     'get_current_user',
     'hash_pin',
+    'log_security_event',
     'logger',
     'make_token',
     'new_id',
@@ -875,4 +947,8 @@ __all__ = [
     'require_owner',
     'run_seed',
     'verify_pin',
+    'BUSINESS_HOUR_START',
+    'BUSINESS_HOUR_END',
+    'FAILED_LOGIN_WINDOW_MIN',
+    'FAILED_LOGIN_THRESHOLD',
 ]

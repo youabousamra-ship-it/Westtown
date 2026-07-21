@@ -27,6 +27,7 @@ import {
   LayoutGrid,
   Star,
   X,
+  ShieldAlert,
 } from "lucide-react-native";
 
 import { useAuth } from "@/src/context/AuthContext";
@@ -85,6 +86,7 @@ export default function Dashboard() {
   const owner = user?.role === "owner";
 
   const [snapshot, setSnapshot] = useState<any>(null);
+  const [sec, setSec] = useState<any>(null);
   const [aaaDismissed, setAaaDismissed] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [typeFilter, setTypeFilter] = useState<"all" | "cash_call" | "battery">("all");
@@ -110,14 +112,19 @@ export default function Dashboard() {
   const loadSnapshot = useCallback(async () => {
     try { const r = await apiGet("/dashboard/snapshot"); setSnapshot(r.data); } catch { /* ignore */ }
   }, []);
+  const loadSec = useCallback(async () => {
+    if (!owner) return;
+    try { const r = await apiGet("/security/summary"); setSec(r.data); } catch { /* ignore */ }
+  }, [owner]);
   useEffect(() => {
     loadSnapshot();
+    loadSec();
     (async () => {
       const key = `aaa_banner_${todayStr()}`;
       const done = await storage.getItem(key, false as any);
       setAaaDismissed(!!done);
     })();
-  }, [loadSnapshot]);
+  }, [loadSnapshot, loadSec]);
 
   const dismissAaa = async () => {
     setAaaDismissed(true);
@@ -126,12 +133,22 @@ export default function Dashboard() {
 
   const onRefresh = async () => {
     await trySync();
-    await Promise.all([load(), reloadRefs(), loadSnapshot()]);
+    await Promise.all([load(), reloadRefs(), loadSnapshot(), loadSec()]);
   };
 
   const header = useMemo(
     () => (
       <View>
+        {owner && sec && sec.unresolved > 0 && (
+          <Pressable testID="security-alert-bar" onPress={() => router.push("/(app)/security")} style={styles.secBar}>
+            <ShieldAlert size={16} color={colors.onBrand} />
+            <Text style={styles.secText}>
+              {sec.unresolved} security alert{sec.unresolved > 1 ? "s" : ""}
+              {sec.critical > 0 ? ` · ${sec.critical} critical` : ""} — review activity
+            </Text>
+            <ChevronRight size={16} color={colors.onBrand} />
+          </Pressable>
+        )}
         {!aaaDismissed && (
           <Pressable testID="aaa-reminder-bar" onPress={() => router.push("/(app)/reminders")} style={styles.aaaBar}>
             <Star size={16} color={colors.onBrand} />
@@ -189,7 +206,7 @@ export default function Dashboard() {
         </View>
       </View>
     ),
-    [displayedEntries.length, shiftTitle, router, snapshot, aaaDismissed, owner]
+    [displayedEntries.length, shiftTitle, router, snapshot, aaaDismissed, owner, sec]
   );
 
   return (
@@ -367,6 +384,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surface },
   aaaBar: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.battery, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, marginBottom: spacing.md },
   aaaText: { flex: 1, color: colors.onBrand, fontFamily: fonts.displayBold, fontSize: 12 },
+  secBar: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.unmarked, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, marginBottom: spacing.md },
+  secText: { flex: 1, color: colors.onBrand, fontFamily: fonts.displayBold, fontSize: 12 },
   snapshot: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2, padding: spacing.md, marginBottom: spacing.md },
   snapshotTitle: { color: colors.brand, fontFamily: fonts.displayBold, fontSize: 11, letterSpacing: 1, marginBottom: spacing.sm },
   snapGrid: { flexDirection: "row", flexWrap: "wrap" },

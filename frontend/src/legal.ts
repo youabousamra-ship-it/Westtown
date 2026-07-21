@@ -145,3 +145,17 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     b: "California residents may have additional rights under the CCPA/CPRA, subject to legal exceptions. If the application is accessed outside the United States, your information may be transferred to and processed in the United States, where privacy laws may differ.",
   },
 ];
+
+// Shown during dispatcher account creation — must be accepted before an account is made.
+export const CONFIDENTIALITY_AGREEMENT = `This application contains CONFIDENTIAL company sales, financial, customer, and operational data owned by Westtown Towing. By creating an account you agree to the following:
+
+\u2022 This is a private, internal company system for authorized personnel only.
+\u2022 Do NOT take screenshots, screen recordings, or photograph the screen with another device.
+\u2022 Do NOT share any information in this app \u2014 sales, financials, dispatch, customer, or employee data \u2014 with anyone who is not an authorized dispatcher, owner, or member of management.
+\u2022 Dispatch and financial information must remain strictly internal and used only to conduct company business.
+\u2022 Customer information (name, phone, email) is confidential company property. Keep it private and use it only for legitimate business purposes.
+\u2022 Profit and profit/loss information is restricted to company owners.
+\u2022 Your activity in this app is monitored. Screenshot attempts, unusual data changes, repeated failed sign-ins, and after-hours access are logged and reported to the owners.
+\u2022 Any misuse, unauthorized sharing, or attempt to compromise this system may result in termination and legal action.
+
+By checking the box below, you confirm you have read, understand, and agree to keep all company and customer information confidential.`;

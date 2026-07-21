@@ -27,6 +27,10 @@ export type Entry = {
   driver_name: string;
   amount: number;
   customer_phone?: string;
+  customer_name?: string;
+  customer_email?: string;
+  sms_opt_in?: boolean;
+  email_opt_in?: boolean;
   provider?: string;
   ticket?: string;
   service?: string;
@@ -198,6 +202,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       service: payload.entry_type === "battery" ? "" : payload.service || "",
       provider: payload.entry_type === "battery" ? "" : payload.provider || "",
       customer_phone: (payload.customer_phone || "").trim(),
+      customer_name: payload.entry_type === "battery" ? "" : (payload.customer_name || "").trim(),
+      customer_email: payload.entry_type === "battery" ? "" : (payload.customer_email || "").trim(),
+      sms_opt_in: payload.entry_type === "battery" ? false : !!payload.sms_opt_in,
+      email_opt_in: payload.entry_type === "battery" ? false : !!payload.email_opt_in,
       ticket: payload.entry_type === "battery" ? "" : (payload.ticket || "").trim(),
       entry_type: payload.entry_type,
       date,

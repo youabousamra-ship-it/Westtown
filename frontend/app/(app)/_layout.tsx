@@ -38,6 +38,8 @@ export default function AppLayout() {
         <Stack.Screen name="complaints" options={{ presentation: "modal" }} />
         <Stack.Screen name="expenses" options={{ presentation: "modal" }} />
         <Stack.Screen name="security" options={{ presentation: "modal" }} />
+        <Stack.Screen name="drivers" options={{ presentation: "modal" }} />
+        <Stack.Screen name="voided" options={{ presentation: "modal" }} />
         <Stack.Screen name="settings" options={{ presentation: "modal" }} />
         <Stack.Screen name="privacy" options={{ presentation: "modal" }} />
         <Stack.Screen name="terms" options={{ presentation: "modal" }} />

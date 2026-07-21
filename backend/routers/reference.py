@@ -20,6 +20,14 @@ def _named_routes(router, path: str, coll):
         await coll.insert_one(doc)
         return clean(doc)
 
+    @router.patch(f"/{path}/{{iid}}", name=f"patch_{path}")
+    async def _patch(iid: str, body: NamedIn, u: dict = Depends(get_current_user)):
+        upd = {"name": body.name.strip()}
+        if body.price is not None:
+            upd["price"] = body.price
+        await coll.update_one({"id": iid, "company_id": COMPANY}, {"$set": upd})
+        return {"ok": True}
+
     @router.delete(f"/{path}/{{iid}}", name=f"del_{path}")
     async def _del(iid: str, u: dict = Depends(get_current_user)):
         await coll.delete_one({"id": iid, "company_id": COMPANY})

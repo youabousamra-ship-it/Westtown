@@ -12,15 +12,14 @@ async def login(body: LoginIn):
     users = await db.users.find({"company_id": COMPANY, "status": "active"}, {"_id": 0}).to_list(500)
     for u in users:
         if verify_pin(body.pin, u["pin_hash"]):
-            # After-hours access flag (dispatchers only, based on server local time).
-            if u.get("role") != "owner":
-                hr = datetime.now().hour
-                if hr < BUSINESS_HOUR_START or hr >= BUSINESS_HOUR_END:
-                    await log_security_event(
-                        u.get("name"), u.get("id"), "after_hours_access",
-                        f"Signed in at {datetime.now().strftime('%H:%M')} (outside {BUSINESS_HOUR_START}:00\u2013{BUSINESS_HOUR_END}:00)",
-                        "warning",
-                    )
+            # After-hours access flag (everyone, incl. owners, based on server local time).
+            hr = datetime.now().hour
+            if hr < BUSINESS_HOUR_START or hr >= BUSINESS_HOUR_END:
+                await log_security_event(
+                    u.get("name"), u.get("id"), "after_hours_access",
+                    f"Signed in at {datetime.now().strftime('%H:%M')} (outside {BUSINESS_HOUR_START}:00\u2013{BUSINESS_HOUR_END}:00)",
+                    "warning",
+                )
             return {"access_token": make_token(u), "token_type": "bearer", "user": public_user(u)}
     # distinguish unknown pin (for register flow) vs inactive
     all_users = await db.users.find({"company_id": COMPANY}, {"_id": 0}).to_list(500)

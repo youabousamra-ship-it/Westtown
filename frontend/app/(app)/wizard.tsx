@@ -21,6 +21,7 @@ import {
   Route,
   Percent,
   Check,
+  BatteryCharging,
 } from "lucide-react-native";
 
 import { useLedger, PaymentMethod } from "@/src/context/LedgerContext";
@@ -32,9 +33,9 @@ import { money } from "@/src/lib/format";
 
 const numOf = (v: string) => parseFloat(v) || 0;
 
-const CASH_STEPS = ["driver", "amount", "service", "source", "phone", "ticket", "payment"] as const;
-const BATTERY_STEPS = ["driver", "amount", "payment"] as const;
-type Step = (typeof CASH_STEPS)[number];
+const CASH_STEPS = ["driver", "service", "amount", "source", "phone", "ticket", "payment"] as const;
+const BATTERY_STEPS = ["driver", "battery", "amount", "payment"] as const;
+type Step = (typeof CASH_STEPS)[number] | (typeof BATTERY_STEPS)[number];
 
 const META: Record<Step, { title: string; Icon: any }> = {
   driver: { title: "Who's the driver?", Icon: User },
@@ -44,6 +45,7 @@ const META: Record<Step, { title: string; Icon: any }> = {
   phone: { title: "Customer details?", Icon: Phone },
   ticket: { title: "Ticket / Call #?", Icon: Hash },
   payment: { title: "How was it paid?", Icon: Banknote },
+  battery: { title: "Which battery?", Icon: BatteryCharging },
 };
 
 export default function Wizard() {
@@ -63,6 +65,7 @@ export default function Wizard() {
   const [idx, setIdx] = useState(0);
   const [saving, setSaving] = useState(false);
   const [lookup, setLookup] = useState<any>(null);
+  const [batteryGroups, setBatteryGroups] = useState<any[]>([]);
   const [data, setData] = useState({
     driver_name: "",
     base: "",
@@ -80,6 +83,7 @@ export default function Wizard() {
     sms_opt_in: false,
     email_opt_in: false,
     ticket: "",
+    battery_group: "",
   });
 
   const step = steps[idx] as Step;
@@ -106,6 +110,23 @@ export default function Wizard() {
   );
 
   const canNext = step === "driver" ? data.driver_name.trim().length > 0 : true;
+
+  // Load battery groups for the battery-sale picker.
+  useEffect(() => {
+    if (!isBattery) return;
+    let alive = true;
+    (async () => {
+      try {
+        const r = await apiGet("/battery-groups");
+        if (alive) setBatteryGroups(r.data || []);
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [isBattery]);
 
   // CRM: look up repeat-customer history when a phone number is entered
   useEffect(() => {
@@ -162,6 +183,7 @@ export default function Wizard() {
         sms_opt_in: data.sms_opt_in,
         email_opt_in: data.email_opt_in,
         ticket: data.ticket,
+        battery_group: data.battery_group,
         entry_type: isBattery ? "battery" : "cash_call",
       },
       paymentMethod
@@ -237,7 +259,11 @@ export default function Wizard() {
 
         {step === "amount" && (
           <View style={{ gap: spacing.md }}>
-            {!isBattery && <Text style={styles.sectionLabel}>SERVICE PRICE</Text>}
+            {!isBattery && (
+              <Text style={styles.sectionLabel}>
+                {data.service ? `${data.service.toUpperCase()} — ENTER PRICE` : "ENTER PRICE"}
+              </Text>
+            )}
             <View style={styles.amountWrap}>
               <DollarSign size={22} color={colors.faint} />
               <TextInput
@@ -251,32 +277,6 @@ export default function Wizard() {
                 onChangeText={(v) => set("base", v)}
               />
             </View>
-            {!isBattery && services.length > 0 && (
-              <>
-                <Text style={styles.hint}>Or tap a service to fill the price</Text>
-                <View style={styles.serviceGrid}>
-                  {services.map((s) => {
-                    const active = data.service === s.name;
-                    return (
-                      <Pressable
-                        key={s.id}
-                        testID={`wizard-service-fill-${s.name}`}
-                        onPress={() => {
-                          set("base", String(s.price ?? 0));
-                          set("service", s.name);
-                        }}
-                        style={[styles.serviceCard, active && styles.serviceCardActive]}
-                      >
-                        <Text style={[styles.serviceName, active && styles.onActive]}>{s.name}</Text>
-                        <Text style={[styles.servicePrice, active && styles.onActive]}>
-                          {money(s.price ?? 0)}+
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </>
-            )}
 
             {!isBattery && (
               <>
@@ -416,6 +416,30 @@ export default function Wizard() {
                 </Pressable>
               );
             })}
+          </View>
+        )}
+
+        {step === "battery" && (
+          <View style={styles.serviceGrid}>
+            {batteryGroups.map((b) => {
+              const active = data.battery_group === b.name;
+              return (
+                <Pressable
+                  key={b.id}
+                  testID={`wizard-battery-${b.name}`}
+                  onPress={() => {
+                    set("battery_group", b.name);
+                    next();
+                  }}
+                  style={[styles.serviceCard, active && styles.serviceCardActive]}
+                >
+                  <Text style={[styles.serviceName, active && styles.onActive]}>{b.name}</Text>
+                </Pressable>
+              );
+            })}
+            {batteryGroups.length === 0 && (
+              <Text style={styles.hint}>No battery groups yet — add them under More → Manage lists.</Text>
+            )}
           </View>
         )}
 

@@ -9,7 +9,7 @@ router = APIRouter()
 
 @router.get("/entries")
 async def get_entries(date: str, shift: str = "all", u: dict = Depends(get_current_user)):
-    q = {"company_id": COMPANY, "date": date}
+    q = {"company_id": COMPANY, "date": date, "status": {"$ne": "void"}}
     if shift and shift != "all":
         q["shift"] = shift
     rows = await db.entries.find(q, {"_id": 0}).sort("created_at", -1).to_list(2000)
@@ -112,11 +112,32 @@ async def patch_entry(eid: str, body: EntryPatch, u: dict = Depends(get_current_
 
 
 @router.delete("/entries/{eid}")
-async def delete_entry(eid: str, u: dict = Depends(get_current_user)):
-    await db.entries.delete_one({"id": eid, "company_id": COMPANY})
-    if u.get("role") != "owner":
-        await flag_rapid_actions(u, "delete_entry")
+async def delete_entry(eid: str, reason: str = "", u: dict = Depends(get_current_user)):
+    cur = await db.entries.find_one({"id": eid, "company_id": COMPANY}, {"_id": 0})
+    if not cur:
+        return {"ok": True}
+    # Soft-void: keep the record for the audit trail instead of erasing it.
+    await db.entries.update_one(
+        {"id": eid, "company_id": COMPANY},
+        {"$set": {"status": "void", "voided_by": u["name"], "voided_at": now_iso(),
+                  "void_reason": (reason or "").strip()}},
+    )
+    await flag_rapid_actions(u, "void_entry")
+    await log_security_event(
+        u.get("name"), u.get("id"), "call_voided",
+        f"Voided {cur.get('entry_type','call')} · {cur.get('driver_name','')} · ${cur.get('amount',0)}"
+        + (f" · reason: {reason.strip()}" if reason and reason.strip() else ""),
+        "info",
+    )
     return {"ok": True}
+
+
+@router.get("/entries/voided")
+async def voided_entries(u: dict = Depends(require_owner)):
+    rows = await db.entries.find(
+        {"company_id": COMPANY, "status": "void"}, {"_id": 0}
+    ).sort("voided_at", -1).to_list(2000)
+    return [entry_public(e) for e in rows]
 
 
 @router.get("/summary")
@@ -125,7 +146,7 @@ async def summary(date: str, shift: str = "all", u: dict = Depends(get_current_u
     if shift and shift != "all":
         q["shift"] = shift
     rows = await db.entries.find(q, {"_id": 0}).to_list(5000)
-    active = [e for e in rows if e.get("status") != "canceled"]
+    active = [e for e in rows if e.get("status") not in ("canceled", "void")]
     cash = [e for e in active if e.get("payment_method") == "cash"]
     card = [e for e in active if e.get("payment_method") == "card"]
     check = [e for e in active if e.get("payment_method") == "check"]

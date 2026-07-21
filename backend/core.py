@@ -118,6 +118,7 @@ class EntryIn(BaseModel):
     entry_type: str = "cash_call"
     date: str
     shift: str = "day"
+    battery_group: str = ""
 
 
 class EntryPatch(BaseModel):
@@ -153,6 +154,10 @@ class NamedIn(BaseModel):
     price: Optional[float] = None
 
 
+class BatteryGroupIn(BaseModel):
+    name: str
+
+
 class StaffIn(BaseModel):
     name: str
     phone: str = ""
@@ -162,6 +167,8 @@ class StaffIn(BaseModel):
 
 class StaffPatch(BaseModel):
     status: Optional[str] = None
+    name: Optional[str] = None
+    role: Optional[str] = None
 
 
 class EmployeeIn(BaseModel):
@@ -240,7 +247,8 @@ def entry_public(e: dict) -> dict:
         "customer_name", "customer_email", "sms_opt_in", "email_opt_in",
         "provider", "ticket", "service", "payment_method", "status", "turned_in",
         "base_amount", "extra_equipment", "second_truck", "tire_plug", "deadhead_miles",
-        "deadhead_amount", "tax_applied", "tax_amount", "card_fee", "reassignments")}
+        "deadhead_amount", "tax_applied", "tax_amount", "card_fee", "reassignments",
+        "battery_group", "voided_by", "voided_at", "void_reason")}
 
 
 CHARGE_TYPES = ("equipment", "damage", "adjustment", "loan")
@@ -793,6 +801,14 @@ SEED_SERVICES = [("Towing", 75), ("Winch Out", 150), ("Jump Start", 45), ("Locko
 SEED_EQUIPMENT = [("Straps", 40), ("Chains", 60), ("Dollies", 120), ("Uniform", 35)]
 
 
+SEED_BATTERY_GROUPS = [
+    "Group 24 / 24F", "Group 25", "Group 26R", "Group 34", "Group 35",
+    "Group 47 (H5)", "Group 48 (H6)", "Group 49 (H8)", "Group 51 / 51R", "Group 58",
+    "Group 59", "Group 65", "Group 75", "Group 78", "Group 86", "Group 90", "Group 91",
+    "Group 94R (H7)", "Group 96R", "Group 124R", "Group 140R",
+]
+
+
 SEED_REMINDERS = [
     ("Customer Service", "Greet the customer professionally and introduce yourself & the company."),
     ("Customer Service", "Confirm the customer's name and vehicle info."),
@@ -845,6 +861,10 @@ async def run_seed():
         await db.services.insert_many([{"id": new_id(), "company_id": COMPANY, "name": n, "price": p} for n, p in SEED_SERVICES])
     if await db.equipment.count_documents({"company_id": COMPANY}) == 0:
         await db.equipment.insert_many([{"id": new_id(), "company_id": COMPANY, "name": n, "price": p} for n, p in SEED_EQUIPMENT])
+    if await db.battery_groups.count_documents({"company_id": COMPANY}) == 0:
+        await db.battery_groups.insert_many([
+            {"id": new_id(), "company_id": COMPANY, "name": n, "order": i, "created_at": now_iso()}
+            for i, n in enumerate(SEED_BATTERY_GROUPS)])
     if await db.reminders.count_documents({"company_id": COMPANY}) == 0:
         await db.reminders.insert_many([
             {"id": new_id(), "company_id": COMPANY, "category": cat, "text": txt,
@@ -869,6 +889,7 @@ async def run_seed():
 __all__ = [
     'AiAskIn',
     'AssignIn',
+    'BatteryGroupIn',
     'CHARGE_TYPES',
     'COMPANY',
     'CUSTOMER_TYPES',

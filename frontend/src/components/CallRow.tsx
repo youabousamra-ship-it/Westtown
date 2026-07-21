@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { View, Text, Pressable, StyleSheet, TextInput, ScrollView } from "react-native";
+import { View, Text, Pressable, StyleSheet, TextInput, ScrollView, Alert } from "react-native";
 import {
   Banknote,
   CreditCard,
@@ -344,7 +344,21 @@ export default function CallRow({
           )}
         </View>
 
-        <Pressable testID={`delete-${e.id}`} onPress={() => onDelete(e.id)} style={styles.iconBtn} hitSlop={8}>
+        <Pressable
+          testID={`delete-${e.id}`}
+          onPress={() =>
+            Alert.alert(
+              "Void this call?",
+              `Remove ${e.driver_name || "this"} ${e.entry_type === "battery" ? "battery sale" : "call"} of ${money(e.amount || 0)} from the sheet? It will be kept in the voided log for the owners.`,
+              [
+                { text: "Cancel", style: "cancel" },
+                { text: "Void call", style: "destructive", onPress: () => onDelete(e.id) },
+              ]
+            )
+          }
+          style={styles.iconBtn}
+          hitSlop={8}
+        >
           <Trash2 size={18} color={colors.faint} />
         </Pressable>
       </View>

@@ -1,6 +1,6 @@
 import { View, Text, StyleSheet, Pressable, ScrollView, Alert } from "react-native";
 import { useRouter } from "expo-router";
-import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning, Receipt, Warehouse, ShieldCheck, ListChecks, Trophy, Fuel, GraduationCap, Contact, Sparkles, UserX, ShieldCheck as Shield, LifeBuoy, FileText, ShieldAlert } from "lucide-react-native";
+import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning, Receipt, Warehouse, ShieldCheck, ListChecks, Trophy, Fuel, GraduationCap, Contact, Sparkles, UserX, ShieldCheck as Shield, LifeBuoy, FileText, ShieldAlert, Ban } from "lucide-react-native";
 import ScreenHeader from "@/src/components/ScreenHeader";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, fonts, spacing } from "@/src/theme";
@@ -38,6 +38,7 @@ export default function More() {
     { key: "crm", label: "Customers & Accounts", desc: "Repeat customers, dealers, agencies", Icon: Contact, to: "/(app)/crm", show: true },
     { key: "timeclock", label: "Time Clock", desc: "Punch employees in / out, hours", Icon: Clock, to: "/(app)/timeclock", show: true },
     { key: "employees", label: "Employees & Drivers", desc: "Info, wages, weekly schedule", Icon: Users, to: "/(app)/employees", show: true },
+    { key: "drivers", label: "Manage Drivers", desc: "Rename, merge duplicates, delete", Icon: Users, to: "/(app)/drivers", show: true },
     { key: "training", label: "Driver Training", desc: "New driver one-on-one checklist", Icon: GraduationCap, to: "/(app)/training", show: true },
     { key: "fleet", label: "Fleet & Trucks", desc: "VIN, alerts, maintenance, expenses", Icon: Truck, to: "/(app)/fleet", show: true },
     { key: "fuel", label: "Fuel", desc: "Diesel tank, fill-ups, MPG", Icon: Fuel, to: "/(app)/fuel", show: true },
@@ -48,6 +49,7 @@ export default function More() {
     { key: "complaints", label: "Complaints & Notes", desc: "Damage, customer & driver notes", Icon: MessageSquareWarning, to: "/(app)/complaints", show: true },
     { key: "expenses", label: "Expenses", desc: "Log every cost — feeds P&L", Icon: Receipt, to: "/(app)/expenses", show: true },
     { key: "security", label: "Security Log", desc: "Monitored activity & alerts", Icon: ShieldAlert, to: "/(app)/security", show: owner },
+    { key: "voided", label: "Voided Calls", desc: "Deleted / voided call history", Icon: Ban, to: "/(app)/voided", show: owner },
     { key: "settings", label: "Company Settings", desc: "Name, logo, contact info", Icon: Cog, to: "/(app)/settings", show: owner },
   ].filter((i) => i.show);
 

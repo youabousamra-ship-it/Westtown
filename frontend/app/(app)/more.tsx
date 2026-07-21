@@ -1,6 +1,6 @@
 import { View, Text, StyleSheet, Pressable, ScrollView, Alert } from "react-native";
 import { useRouter } from "expo-router";
-import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning, Receipt, Warehouse, ShieldCheck, ListChecks, Trophy, Fuel, GraduationCap, Contact, Sparkles, UserX, ShieldCheck as Shield, LifeBuoy } from "lucide-react-native";
+import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning, Receipt, Warehouse, ShieldCheck, ListChecks, Trophy, Fuel, GraduationCap, Contact, Sparkles, UserX, ShieldCheck as Shield, LifeBuoy, FileText } from "lucide-react-native";
 import ScreenHeader from "@/src/components/ScreenHeader";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, fonts, spacing } from "@/src/theme";
@@ -85,6 +85,16 @@ export default function More() {
           <View style={{ flex: 1 }}>
             <Text style={styles.label}>Privacy Policy</Text>
             <Text style={styles.desc}>How we handle your data</Text>
+          </View>
+          <ChevronRight size={20} color={colors.faint} />
+        </Pressable>
+        <Pressable testID="more-terms" onPress={() => router.push("/(app)/terms" as any)} style={styles.card}>
+          <View style={styles.iconBox}>
+            <FileText size={22} color={colors.brand} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>Terms of Service</Text>
+            <Text style={styles.desc}>Rules for using the app</Text>
           </View>
           <ChevronRight size={20} color={colors.faint} />
         </Pressable>

@@ -9,7 +9,7 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
-      "supportsTablet": false,
+      "supportsTablet": true,
       "bundleIdentifier": "com.emergent.amberdispatchapp.ma8ebh",
       "config": {
         "usesNonExemptEncryption": false

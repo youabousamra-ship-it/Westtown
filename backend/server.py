@@ -8,6 +8,7 @@ from routers import auth
 from routers import batteries
 from routers import billing
 from routers import complaints
+from routers import public
 from routers import crm
 from routers import drivers
 from routers import employees
@@ -34,6 +35,7 @@ app.include_router(auth.router, prefix="/api")
 app.include_router(batteries.router, prefix="/api")
 app.include_router(billing.router, prefix="/api")
 app.include_router(complaints.router, prefix="/api")
+app.include_router(public.router, prefix="/api")
 app.include_router(crm.router, prefix="/api")
 app.include_router(drivers.router, prefix="/api")
 app.include_router(employees.router, prefix="/api")

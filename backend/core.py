@@ -118,6 +118,7 @@ class EntryPatch(BaseModel):
     card_fee: Optional[bool] = None
     driver_name: Optional[str] = None
     service: Optional[str] = None
+    reassign_reason: Optional[str] = None
 
 
 class PayoutIn(BaseModel):
@@ -228,7 +229,7 @@ def entry_public(e: dict) -> dict:
         "id", "date", "shift", "entry_type", "driver_name", "amount", "customer_phone",
         "provider", "ticket", "service", "payment_method", "status", "turned_in",
         "base_amount", "extra_equipment", "second_truck", "tire_plug", "deadhead_miles",
-        "deadhead_amount", "tax_applied", "tax_amount", "card_fee")}
+        "deadhead_amount", "tax_applied", "tax_amount", "card_fee", "reassignments")}
 
 
 CHARGE_TYPES = ("equipment", "damage", "adjustment", "loan")

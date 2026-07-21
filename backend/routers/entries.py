@@ -42,7 +42,11 @@ async def create_entry(body: EntryIn, u: dict = Depends(get_current_user)):
 
 @router.patch("/entries/{eid}")
 async def patch_entry(eid: str, body: EntryPatch, u: dict = Depends(get_current_user)):
+    cur = await db.entries.find_one({"id": eid, "company_id": COMPANY}, {"_id": 0})
+    if not cur:
+        raise HTTPException(404, "Entry not found")
     upd: Dict[str, Any] = {}
+    push = None
     if body.payment_method is not None:
         upd["payment_method"] = body.payment_method
         upd["status"] = "paid"
@@ -57,13 +61,23 @@ async def patch_entry(eid: str, body: EntryPatch, u: dict = Depends(get_current_
     if body.card_fee is not None:
         upd["card_fee"] = body.card_fee
     if body.driver_name is not None and body.driver_name.strip():
-        upd["driver_name"] = body.driver_name.strip()
+        new_name = body.driver_name.strip()
+        if new_name != cur.get("driver_name"):
+            upd["driver_name"] = new_name
+            push = {"reassignments": {
+                "from": cur.get("driver_name") or "",
+                "to": new_name,
+                "reason": (body.reassign_reason or "").strip(),
+                "at": now_iso(),
+                "by": u["name"],
+            }}
     if body.service is not None:
         upd["service"] = body.service.strip()
     upd["updated_at"] = now_iso()
-    r = await db.entries.find_one_and_update({"id": eid, "company_id": COMPANY}, {"$set": upd})
-    if not r:
-        raise HTTPException(404, "Entry not found")
+    update: Dict[str, Any] = {"$set": upd}
+    if push:
+        update["$push"] = push
+    await db.entries.update_one({"id": eid, "company_id": COMPANY}, update)
     e = await db.entries.find_one({"id": eid}, {"_id": 0})
     return entry_public(e)
 

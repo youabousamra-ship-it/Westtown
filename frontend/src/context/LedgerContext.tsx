@@ -43,6 +43,8 @@ export type Entry = {
   tax_applied?: boolean;
   tax_amount?: number;
   card_fee?: boolean;
+  reassignments?: { from: string; to: string; reason: string; at: string; by: string }[];
+  reassign_reason?: string;
 };
 
 export type Totals = {

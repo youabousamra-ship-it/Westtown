@@ -18,6 +18,8 @@ import { money } from "@/src/lib/format";
 import { useSettings } from "@/src/context/SettingsContext";
 import type { Entry } from "@/src/context/LedgerContext";
 
+const REASON_CHIPS = ["Truck down", "Unavailable", "Closer unit", "Shift change"];
+
 const PM = {
   cash: { label: "CASH", color: colors.cash, bg: colors.cashBg },
   card: { label: "CARD", color: colors.card, bg: colors.cardBg },
@@ -63,6 +65,8 @@ export default function CallRow({
   const [driverEditing, setDriverEditing] = useState(false);
   const [nameVal, setNameVal] = useState(e.driver_name);
   useEffect(() => setNameVal(e.driver_name), [e.driver_name]);
+  const [pendingDriver, setPendingDriver] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
   const [serviceEditing, setServiceEditing] = useState(false);
   const [svcVal, setSvcVal] = useState(e.service || "");
   useEffect(() => setSvcVal(e.service || ""), [e.service]);
@@ -70,11 +74,28 @@ export default function CallRow({
   const feePct = settings.card_fee_pct ?? 0.04;
   const feePctLabel = `${Math.round(feePct * 100)}%`;
 
-  const saveDriver = (name?: string) => {
+  const chooseDriver = (name?: string) => {
     const n = (name ?? nameVal).trim();
     setDriverEditing(false);
-    if (n && n !== e.driver_name) onMark(e.id, { driver_name: n });
-    else setNameVal(e.driver_name);
+    if (!n || n === e.driver_name) {
+      setNameVal(e.driver_name);
+      return;
+    }
+    setPendingDriver(n);
+    setReason("");
+  };
+
+  const confirmReassign = (skip?: boolean) => {
+    if (!pendingDriver) return;
+    onMark(e.id, { driver_name: pendingDriver, reassign_reason: skip ? "" : reason.trim() });
+    setPendingDriver(null);
+    setReason("");
+  };
+
+  const cancelReassign = () => {
+    setPendingDriver(null);
+    setReason("");
+    setNameVal(e.driver_name);
   };
 
   const saveService = (svc?: string) => {
@@ -97,14 +118,49 @@ export default function CallRow({
     <View style={[styles.card, e.status === "open" && styles.cardOpen]} testID={`entry-row-${e.id}`}>
       <View style={styles.topRow}>
         <View style={{ flex: 1, paddingRight: spacing.sm }}>
-          {driverEditing ? (
+          {pendingDriver ? (
+            <View style={{ gap: 8 }}>
+              <Text style={styles.reassignLabel}>
+                Reassign {e.driver_name} → {pendingDriver}. Why?
+              </Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chipScroll}>
+                {REASON_CHIPS.map((rc) => {
+                  const on = reason === rc;
+                  return (
+                    <Pressable key={rc} testID={`reason-chip-${e.id}-${rc}`} onPress={() => setReason(rc)} style={[styles.pickChip, on && styles.pickChipOn]}>
+                      <Text style={[styles.pickChipText, on && { color: colors.onBrand }]}>{rc}</Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+              <TextInput
+                testID={`reason-input-${e.id}`}
+                value={reason}
+                onChangeText={setReason}
+                placeholder="Optional note"
+                placeholderTextColor={colors.faint}
+                style={styles.editInput}
+              />
+              <View style={styles.reassignBtns}>
+                <Pressable testID={`reassign-save-${e.id}`} onPress={() => confirmReassign(false)} style={styles.saveBtn}>
+                  <Text style={styles.saveBtnText}>SAVE</Text>
+                </Pressable>
+                <Pressable testID={`reassign-skip-${e.id}`} onPress={() => confirmReassign(true)} style={styles.skipBtn}>
+                  <Text style={styles.skipBtnText}>SKIP</Text>
+                </Pressable>
+                <Pressable testID={`reassign-cancel-${e.id}`} onPress={cancelReassign} style={styles.skipBtn}>
+                  <Text style={styles.skipBtnText}>CANCEL</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : driverEditing ? (
             <View style={{ gap: 6 }}>
               <TextInput
                 testID={`driver-input-${e.id}`}
                 autoFocus
                 value={nameVal}
                 onChangeText={setNameVal}
-                onSubmitEditing={() => saveDriver()}
+                onSubmitEditing={() => chooseDriver()}
                 placeholder="Driver name"
                 placeholderTextColor={colors.faint}
                 style={styles.editInput}
@@ -112,7 +168,7 @@ export default function CallRow({
               {drivers.length > 0 && (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chipScroll}>
                   {drivers.filter((d) => d !== e.driver_name).map((d) => (
-                    <Pressable key={d} testID={`driver-pick-${e.id}-${d}`} onPress={() => saveDriver(d)} style={styles.pickChip}>
+                    <Pressable key={d} testID={`driver-pick-${e.id}-${d}`} onPress={() => chooseDriver(d)} style={styles.pickChip}>
                       <Text style={styles.pickChipText}>{d}</Text>
                     </Pressable>
                   ))}
@@ -166,6 +222,14 @@ export default function CallRow({
             <Text style={styles.meta} numberOfLines={1}>
               {e.customer_phone || ""}
               {e.ticket ? `  #${e.ticket}` : ""}
+            </Text>
+          ) : null}
+          {e.reassignments && e.reassignments.length > 0 ? (
+            <Text style={styles.reassignNote} numberOfLines={2}>
+              ↔ {e.reassignments[e.reassignments.length - 1].from} → {e.reassignments[e.reassignments.length - 1].to}
+              {e.reassignments[e.reassignments.length - 1].reason ? ` · ${e.reassignments[e.reassignments.length - 1].reason}` : ""}
+              {` (${e.reassignments[e.reassignments.length - 1].by})`}
+              {e.reassignments.length > 1 ? `  +${e.reassignments.length - 1} more` : ""}
             </Text>
           ) : null}
         </View>
@@ -321,6 +385,14 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   pickChipText: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 12 },
+  pickChipOn: { backgroundColor: colors.brand, borderColor: colors.brand },
+  reassignLabel: { color: colors.onSurface, fontFamily: fonts.displayBold, fontSize: 13 },
+  reassignBtns: { flexDirection: "row", gap: 8 },
+  saveBtn: { flex: 1, height: 38, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
+  saveBtnText: { color: colors.onBrand, fontFamily: fonts.displayBold, fontSize: 12, letterSpacing: 0.5 },
+  skipBtn: { flex: 1, height: 38, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface3, alignItems: "center", justifyContent: "center" },
+  skipBtnText: { color: colors.muted, fontFamily: fonts.displayBold, fontSize: 12, letterSpacing: 0.5 },
+  reassignNote: { color: colors.orange, fontFamily: fonts.mono, fontSize: 11, marginTop: 3 },
   batteryTag: { color: colors.battery, fontFamily: fonts.displayBold, fontSize: 11, letterSpacing: 1, marginTop: 2 },
   meta: { color: colors.faint, fontFamily: fonts.mono, fontSize: 11, marginTop: 2 },
   amountBtn: { flexDirection: "row", alignItems: "center", gap: 4 },

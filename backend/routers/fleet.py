@@ -96,6 +96,10 @@ async def add_maintenance(body: MaintenanceIn, u: dict = Depends(get_current_use
         upd["mileage"] = body.mileage
     if body.next_service_date:
         upd["next_service_date"] = body.next_service_date
+    # monthly maintenance tracking (clears the reminder for 30 days)
+    _monthly = {"oil": "last_oil_date", "grease": "last_grease_date", "filters": "last_filter_date"}
+    if body.service_type in _monthly:
+        upd[_monthly[body.service_type]] = body.date
     await db.trucks.update_one({"id": body.truck_id, "company_id": COMPANY}, {"$set": upd})
     return _maint_public(doc, u["role"] == "owner")
 

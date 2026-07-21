@@ -13,10 +13,12 @@ import { money } from "@/src/lib/format";
 
 const CATS = ["diesel", "tires", "oil", "transmission_fluid", "def_fluid", "uniforms", "rent",
   "truck_payment", "dot_registration", "tags", "parts", "repair", "insurance", "supplies", "other"];
-const MAINT_TYPES = ["oil", "tires", "repair", "parts", "inspection", "other"];
+const MAINT_TYPES = ["oil", "grease", "filters", "tires", "repair", "parts", "inspection", "other"];
+const MAKES = ["Freightliner", "Hino", "Toyota Tacoma", "GMC Canyon", "Ford"];
 const BLANK = { name: "", vin: "", year: "", make: "", model: "", plate: "", mileage: "",
   engine_hours: "", assigned_driver: "", oil_change_due_mileage: "", oil_change_due_date: "",
   insurance_expiry: "", registration_expiry: "", dot_expiry: "", next_service_date: "",
+  fuel_type: "diesel",
   paid_off: true, lender: "", monthly_payment: "", payoff_balance: "" };
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
@@ -141,6 +143,19 @@ export default function Fleet() {
           {F("TRUCK NAME / #", "name", { ph: "e.g. Truck 3" })}
           {F("VIN", "vin")}
           <View style={styles.row}>{F("YEAR", "year", { kb: "number-pad" })}{F("MAKE", "make")}{F("MODEL", "model")}</View>
+          <Text style={styles.label}>MAKE — QUICK PICK</Text>
+          <View style={[styles.row, { flexWrap: "wrap", gap: spacing.sm }]}>
+            {MAKES.map((mk) => (
+              <Pressable key={mk} testID={`truck-make-${mk}`} onPress={() => set("make", mk)} style={[styles.pick, form.make === mk && styles.pickOn]}>
+                <Text style={[styles.pickText, form.make === mk && styles.pickTextOn]}>{mk}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={styles.label}>FUEL TYPE</Text>
+          <View style={styles.toggleRow}>
+            <Pressable testID="truck-fuel-diesel" onPress={() => set("fuel_type", "diesel")} style={[styles.toggle, form.fuel_type === "diesel" && styles.toggleOn]}><Text style={[styles.toggleText, form.fuel_type === "diesel" && styles.toggleTextOn]}>DIESEL</Text></Pressable>
+            <Pressable testID="truck-fuel-gas" onPress={() => set("fuel_type", "gas")} style={[styles.toggle, form.fuel_type === "gas" && styles.toggleOnAmber]}><Text style={[styles.toggleText, form.fuel_type === "gas" && { color: colors.onBrand }]}>GASOLINE</Text></Pressable>
+          </View>
           <View style={styles.row}>{F("PLATE / TAG", "plate")}{F("ASSIGNED DRIVER", "assigned_driver")}</View>
           <View style={styles.row}>{F("MILEAGE", "mileage", { kb: "number-pad" })}{F("ENGINE HRS", "engine_hours", { kb: "decimal-pad" })}</View>
           <View style={styles.row}>{F("OIL DUE @ MILES", "oil_change_due_mileage", { kb: "number-pad" })}{F("OIL DUE DATE", "oil_change_due_date", { ph: "YYYY-MM-DD" })}</View>
@@ -324,6 +339,10 @@ const styles = StyleSheet.create({
   toggle: { flex: 1, height: 46, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface2 },
   toggleOn: { backgroundColor: colors.cash },
   toggleOnAmber: { backgroundColor: colors.orange },
+  pick: { paddingHorizontal: spacing.md, height: 38, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2 },
+  pickOn: { backgroundColor: colors.brand, borderColor: colors.brand },
+  pickText: { color: colors.muted, fontFamily: fonts.displayBold, fontSize: 12 },
+  pickTextOn: { color: colors.onBrand },
   toggleText: { color: colors.muted, fontFamily: fonts.displayBold, fontSize: 12 },
   toggleTextOn: { color: colors.onSurface },
   cancelBtn: { flex: 1, borderWidth: 1, borderColor: colors.border, height: 54, alignItems: "center", justifyContent: "center" },

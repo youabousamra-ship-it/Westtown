@@ -57,3 +57,55 @@ async def scorecard(date_from: str, date_to: str, u: dict = Depends(get_current_
     company_aaa = round(sum(aaa_vals) / len(aaa_vals), 1) if aaa_vals else 0
     return {"from": date_from, "to": date_to, "rows": rows,
             "company_aaa": company_aaa, "aaa_goal": 90}
+
+
+def _stars(good: int, bad: int) -> dict:
+    total = good + bad
+    stars = round((good / total) * 5, 1) if total else 0.0
+    pct = round((good / total) * 100) if total else 0
+    return {"good": good, "bad": bad, "total": total, "stars": stars, "pct": pct}
+
+
+@router.get("/surveys")
+async def get_surveys(u: dict = Depends(get_current_user)):
+    tallies = await db.surveys.find({"company_id": COMPANY}, {"_id": 0}).to_list(2000)
+    by_name = {t["driver_name"]: t for t in tallies}
+    emps = await db.employees.find({"company_id": COMPANY}, {"_id": 0, "name": 1}).to_list(2000)
+    ents = await db.entries.distinct("driver_name", {"company_id": COMPANY})
+    names = set(e["name"] for e in emps) | set(n for n in ents if n) | set(by_name.keys())
+    rows = []
+    tg = tb = 0
+    for n in sorted(names):
+        t = by_name.get(n, {})
+        good = int(t.get("good") or 0)
+        bad = int(t.get("bad") or 0)
+        tg += good
+        tb += bad
+        rows.append({"driver_name": n, **_stars(good, bad)})
+    rows.sort(key=lambda r: (-r["stars"], -r["total"], r["driver_name"]))
+    company = _stars(tg, tb)
+    return {"rows": rows, "company": company, "goal": 5}
+
+
+@router.post("/surveys")
+async def record_survey(body: SurveyIn, u: dict = Depends(get_current_user)):
+    name = body.driver_name.strip()
+    if not name:
+        raise HTTPException(400, "Driver name required")
+    cur = await db.surveys.find_one({"company_id": COMPANY, "driver_name": name}, {"_id": 0})
+    if body.mode == "set":
+        good, bad = max(0, body.good), max(0, body.bad)
+    else:
+        good = max(0, int((cur or {}).get("good") or 0) + body.good)
+        bad = max(0, int((cur or {}).get("bad") or 0) + body.bad)
+    if cur:
+        await db.surveys.update_one(
+            {"company_id": COMPANY, "driver_name": name},
+            {"$set": {"good": good, "bad": bad, "updated_at": now_iso()}},
+        )
+    else:
+        await db.surveys.insert_one({
+            "id": new_id(), "company_id": COMPANY, "driver_name": name,
+            "good": good, "bad": bad, "updated_at": now_iso(),
+        })
+    return {"driver_name": name, **_stars(good, bad)}

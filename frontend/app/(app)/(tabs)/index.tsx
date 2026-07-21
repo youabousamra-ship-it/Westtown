@@ -34,6 +34,7 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useLedger, trySync } from "@/src/context/LedgerContext";
 import { useNet } from "@/src/context/NetContext";
 import { useSettings } from "@/src/context/SettingsContext";
+import { useToast } from "@/src/context/ToastContext";
 import { SHIFTS, prettyDate, addDays, todayStr } from "@/src/lib/shifts";
 import { colors, fonts, spacing } from "@/src/theme";
 import { apiGet } from "@/src/lib/api";
@@ -59,6 +60,7 @@ export default function Dashboard() {
   const { user, logout } = useAuth();
   const { online, pending } = useNet();
   const { settings } = useSettings();
+  const toast = useToast();
   const {
     date,
     setDate,
@@ -130,6 +132,14 @@ export default function Dashboard() {
     setAaaDismissed(true);
     await storage.setItem(`aaa_banner_${todayStr()}`, true as any);
   };
+
+  // Remind dispatch about AAA surveys every hour while the app is open.
+  useEffect(() => {
+    const id = setInterval(() => {
+      toast.show("Reminder: ask every AAA customer for a 5-star survey ⭐", "info");
+    }, 60 * 60 * 1000);
+    return () => clearInterval(id);
+  }, [toast]);
 
   const onRefresh = async () => {
     await trySync();

@@ -205,6 +205,7 @@ class TruckIn(BaseModel):
     year: str = ""
     make: str = ""
     model: str = ""
+    fuel_type: str = "diesel"          # diesel | gas
     mileage: float = 0
     engine_hours: float = 0
     assigned_driver: str = ""
@@ -215,6 +216,9 @@ class TruckIn(BaseModel):
     dot_expiry: str = ""
     last_service_date: str = ""
     next_service_date: str = ""
+    last_oil_date: str = ""
+    last_grease_date: str = ""
+    last_filter_date: str = ""
     tires: List[Dict[str, Any]] = []
     maintenance: List[Dict[str, Any]] = []
     paid_off: bool = True
@@ -397,6 +401,16 @@ def _truck_alerts(t: dict) -> List[dict]:
             alerts.append({"kind": field, "level": "expired", "message": f"{label} expired {-dleft}d ago"})
         elif dleft <= 30:
             alerts.append({"kind": field, "level": "soon", "message": f"{label} due in {dleft}d"})
+    # Monthly maintenance (oil / grease / filters) — due if never done or 30+ days ago.
+    for fld, label in [("last_oil_date", "Oil change"), ("last_grease_date", "Grease"),
+                       ("last_filter_date", "Filters")]:
+        val = t.get(fld, "")
+        if not val:
+            alerts.append({"kind": fld, "level": "soon", "message": f"{label} — log monthly service"})
+            continue
+        dsince = _days_until(val)
+        if dsince is not None and dsince <= -30:
+            alerts.append({"kind": fld, "level": "due", "message": f"{label} overdue ({-dsince}d since last)"})
     return alerts
 
 
@@ -504,6 +518,11 @@ class ExpenseIn(BaseModel):
     invoice_base64: str = ""
 
 
+class AaaRevenueIn(BaseModel):
+    week: str                          # week-start date YYYY-MM-DD
+    amount: float = 0
+
+
 async def _payroll(date_from: str, date_to: str):
     punches = await db.punches.find({"company_id": COMPANY, "date": {"$gte": date_from, "$lte": date_to}},
                                     {"_id": 0}).to_list(20000)
@@ -560,6 +579,13 @@ class ScoreIn(BaseModel):
     damage_claims: int = 0
     cleanliness_score: float = 0      # 0-100
     notes: str = ""
+
+
+class SurveyIn(BaseModel):
+    driver_name: str
+    good: int = 0
+    bad: int = 0
+    mode: str = "add"                 # add | set
 
 
 TRAINING_CHECKLIST = [
@@ -888,6 +914,7 @@ async def run_seed():
 
 __all__ = [
     'AiAskIn',
+    'AaaRevenueIn',
     'AssignIn',
     'BatteryGroupIn',
     'CHARGE_TYPES',
@@ -932,6 +959,7 @@ __all__ = [
     'StaffPatch',
     'StorageIn',
     'StoragePatch',
+    'SurveyIn',
     'TRAINING_CHECKLIST',
     'TrainMarkIn',
     'TraineeIn',

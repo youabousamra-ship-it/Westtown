@@ -1,6 +1,6 @@
 import { View, Text, StyleSheet, Pressable, ScrollView, Alert } from "react-native";
 import { useRouter } from "expo-router";
-import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning, Receipt, Warehouse, ShieldCheck, ListChecks, Trophy, Fuel, GraduationCap, Contact, Sparkles, UserX, ShieldCheck as Shield, LifeBuoy, FileText, ShieldAlert, Ban } from "lucide-react-native";
+import { LineChart, Clock, Users, Truck, Settings as Cog, ChevronRight, MessageSquareWarning, Receipt, Warehouse, ShieldCheck, ListChecks, Trophy, Fuel, GraduationCap, Contact, Sparkles, UserX, ShieldCheck as Shield, LifeBuoy, FileText, ShieldAlert, Ban, Star, HandCoins } from "lucide-react-native";
 import ScreenHeader from "@/src/components/ScreenHeader";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, fonts, spacing } from "@/src/theme";
@@ -46,8 +46,10 @@ export default function More() {
     { key: "safety", label: "Safety & Compliance", desc: "Daily truck inspections", Icon: ShieldCheck, to: "/(app)/safety", show: true },
     { key: "reminders", label: "Driver Reminders", desc: "Daily/weekly driver checklist", Icon: ListChecks, to: "/(app)/reminders", show: true },
     { key: "scorecard", label: "Driver Scorecard", desc: "AAA score, calls, complaints", Icon: Trophy, to: "/(app)/scorecard", show: true },
+    { key: "surveys", label: "AAA Surveys", desc: "Log good/bad surveys — goal 5/5", Icon: Star, to: "/(app)/surveys", show: true },
     { key: "complaints", label: "Complaints & Notes", desc: "Damage, customer & driver notes", Icon: MessageSquareWarning, to: "/(app)/complaints", show: true },
     { key: "expenses", label: "Expenses", desc: "Log every cost — feeds P&L", Icon: Receipt, to: "/(app)/expenses", show: true },
+    { key: "labor", label: "Labor Cost", desc: "Weekly labor vs sales, AAA revenue", Icon: HandCoins, to: "/(app)/labor", show: owner },
     { key: "security", label: "Security Log", desc: "Monitored activity & alerts", Icon: ShieldAlert, to: "/(app)/security", show: owner },
     { key: "voided", label: "Voided Calls", desc: "Deleted / voided call history", Icon: Ban, to: "/(app)/voided", show: owner },
     { key: "settings", label: "Company Settings", desc: "Name, logo, contact info", Icon: Cog, to: "/(app)/settings", show: owner },
